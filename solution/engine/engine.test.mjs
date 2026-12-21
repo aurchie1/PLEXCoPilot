@@ -1,0 +1,99 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { enrich, pickNext, transition, compareClaims } from './engine.mjs';
+
+const mk = (o) => {
+  const c = { status: 'PendingAward', daysPending: 10, epCode: '020', ...o };
+  return { ...c, ...enrich(c) };
+};
+const anyone = { email: 'a@x.gov' };
+
+test('bucket priority: first match wins', () => {
+  assert.equal(mk({ veteranFlash: 'Homeless', daysPending: 200 }).PL_Bucket, 1);
+  assert.equal(mk({ daysPending: 126, specialMission: 'Blue Water Navy' }).PL_Bucket, 2);
+  assert.equal(mk({ daysPending: 125, specialIssues: 'Nehmer - Blue Water Navy' }).PL_Bucket, 3);
+  assert.equal(mk({ status: 'AwardCorrection' }).PL_Bucket, 4);
+  assert.equal(mk({ epClaimLabel: 'Attorney Fee Memo' }).PL_Bucket, 5);
+  assert.equal(mk({}).PL_Bucket, 6);
+});
+
+test('Purple Heart only counts on original claims (EP 110/010)', () => {
+  assert.equal(mk({ epCode: '110', veteranFlash: 'Purple Heart' }).PL_Bucket, 1);
+  assert.equal(mk({ epCode: '020', veteranFlash: 'Purple Heart' }).PL_Bucket, 6);
+});
+
+test('ALS is a whole-word match', () => {
+  assert.equal(mk({ veteranFlash: 'Totals Verified' }).PL_ALS, false);
+  assert.equal(mk({ specialIssues: 'ALS' }).PL_ALS, true);
+});
+
+test('order: bucket, then Days RO desc, then oldest Date of Claim', () => {
+  const claims = [
+    mk({ claimId: 'a', daysAssignedToRO: 50 }),
+    mk({ claimId: 'b', daysAssignedToRO: 90, dateOfClaim: '2026-02-01' }),
+    mk({ claimId: 'c', daysAssignedToRO: 90, dateOfClaim: '2026-01-01' }),
+    mk({ claimId: 'd', daysAssignedToRO: 1, veteranFlash: 'Terminally Ill' }),
+  ];
+  assert.deepEqual([...claims].sort(compareClaims).map((c) => c.claimId), ['d', 'c', 'b', 'a']);
+});
+
+test('assigned, excluded and closed claims are never picked', () => {
+  const claims = [mk({ claimId: 'a', userId: 'u' }), mk({ claimId: 'b', PL_Excluded: true }), mk({ claimId: 'c', status: 'Closed' })];
+  assert.equal(pickNext(claims, anyone, 'gap'), null);
+});
+
+test('award return goes to GAPer/AUTHer of record, or anyone if none recorded', () => {
+  const returned = mk({ claimId: 'r', status: 'AwardCorrection', gaperOfRecord: 'g@x.gov', autherOfRecord: 'u@x.gov' });
+  assert.equal(pickNext([returned], anyone, 'gap'), null);
+  assert.equal(pickNext([returned], { email: 'g@x.gov' }, 'gap').claimId, 'r');
+  const open = mk({ claimId: 'o', status: 'AwardCorrection' });
+  assert.equal(pickNext([open], anyone, 'gap').claimId, 'o');
+});
+
+test('atty fee: anyone can GAP, only authorizers can AUTH', () => {
+  const gapFee = mk({ claimId: 'f', epClaimLabel: 'Attorney Fee Memo' });
+  assert.equal(pickNext([gapFee], anyone, 'gap').claimId, 'f');
+  const authFee = mk({ claimId: 'f', status: 'PendingAuth', veteranFlash: 'Potential Attorney Fee' });
+  assert.equal(authFee.PL_Bucket, 5);
+  assert.equal(pickNext([authFee], anyone, 'auth'), null);
+  assert.equal(pickNext([authFee], { ...anyone, isAttyFeeAuthorizer: true }, 'auth').claimId, 'f');
+});
+
+test('GAP gets Awaiting Award and award returns; AUTH gets Awaiting Authorization', () => {
+  const award = mk({ claimId: 'w', status: 'PendingAward' });
+  const returned = mk({ claimId: 'r', status: 'AwardCorrection' });
+  const auth = mk({ claimId: 'a', status: 'PendingAuth' });
+  const rvsr = mk({ claimId: 'v', status: 'RVSRCorrection' });
+  assert.equal(pickNext([award, auth, rvsr], anyone, 'gap').claimId, 'w');
+  assert.equal(pickNext([auth, award], anyone, 'auth').claimId, 'a');
+  assert.equal(pickNext([returned], anyone, 'gap').claimId, 'r');
+  assert.equal(pickNext([returned], anyone, 'auth').claimId, 'r');
+  assert.equal(pickNext([rvsr], anyone, 'auth'), null);
+});
+
+test('no caps: the highest bucket is always served first', () => {
+  const claims = [mk({ claimId: 'a', veteranFlash: 'Homeless' }), mk({ claimId: 'b', veteranFlash: 'Homeless', daysAssignedToRO: 1 }), mk({ claimId: 'c' })];
+  for (let i = 0; i < 3; i++) assert.equal(pickNext(claims, anyone, 'gap').PL_Bucket, 1);
+});
+
+test('award return auto-assigns to the person of record, else is up for grabs', () => {
+  const base = mk({ claimId: 'x', status: 'PendingAuth' });
+  const withRec = transition({ ...base, gaperOfRecord: 'g@x.gov', autherOfRecord: 'u@x.gov', userId: 'u@x.gov' }, 'ReturnForAwardCorrection');
+  assert.equal(withRec.userId, 'g@x.gov');
+  const none = transition({ ...base, userId: 'u@x.gov' }, 'ReturnForAwardCorrection');
+  assert.equal(none.userId, null);
+  assert.equal(pickNext([none], anyone, 'gap').claimId, 'x');
+});
+
+test('state machine', () => {
+  const c = mk({ status: 'PendingAuth' });
+  const back = transition(c, 'ReturnForAwardCorrection');
+  assert.equal(back.status, 'AwardCorrection');
+  assert.equal(back.PL_reworkCount, 1);
+  assert.equal(back.PL_Bucket, 4);
+  assert.equal(transition(c, 'Authorize', { requiresConcurrence: true }).status, 'PendingConcur');
+  assert.equal(transition(c, 'Authorize', { requiresConcurrence: false }).status, 'Closed');
+  assert.ok(transition(c, 'ConcurApproved').error);
+  assert.ok(transition(c, 'ExcludeClaim').error);
+  assert.equal(transition(c, 'ExcludeClaim', { excludeReason: 'dup' }).PL_Excluded, true);
+});

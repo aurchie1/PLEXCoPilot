@@ -41,6 +41,12 @@
       "description": "On first GAP completion stamp PL_GAPerOfRecord and PL_GappedByTeam. On Authorize stamp PL_AuthOfRecord and PL_AuthByTeam. AwardCorrection (bucket 4) routes back to these people.",
       "connector": "SharePoint - Update item"
     },
+    {
+      "id": "Auto_assign_award_return",
+      "condition": "<to> = AwardCorrection",
+      "description": "Set UserId/AssignedTo to PL_GAPerOfRecord, else PL_AuthOfRecord, so the claim goes straight back to its person of record. If both are empty, set UserId = null so the claim is available to anyone.",
+      "connector": "SharePoint - Update item"
+    },
     { "id": "Re-run_enrich", "description": "Enrich recomputes PL_Bucket because AwardCorrection moves a claim to bucket 4" },
     { "id": "Append_history", "connector": "SharePoint - Create item", "list": "PLEX_StatusHistory" },
     { "id": "ExcludeClaim_branch", "description": "card = ExcludeClaim sets PL_Excluded = true and PL_ExcludedReason; no state change" }
