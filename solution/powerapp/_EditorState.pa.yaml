@@ -4,3 +4,4 @@ EditorState:
     - scrClaim
     - scrExclude
     - scrImport
+    - scrConfig

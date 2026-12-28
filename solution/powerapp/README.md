@@ -44,6 +44,14 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
 - Excluded claims are skipped. A Closed or Continued claim whose Lifecycle Phase changed is reset and unassigned.
 - One import of about 220 claims uses a few thousand actions; check your daily Power Platform request limit before importing repeatedly.
 
+## Assignment, leases and settings
+
+- The import honors the export's `Assigned To`. A claim is available only if it sits in the `A&A Distribution` team unassigned or with a name in `QueueHolders`, or with an `RVSR` team and no individual. Names are matched to `PLEX_Users` by `ExportName`, else `first.last` of the email. Unmatched names stay held and are never released by the lease.
+- `PLEX - Release Stale Claims` runs every 5 minutes. It releases `PendingAward`/`PendingAuth` claims not actioned within `LeaseMinutes`, and, from `HeartbeatStart` + `HeartbeatMinutes`, those of users idle for `HeartbeatMinutes`. Award returns are exempt.
+- "My claims" shades from blue through orange to red as the lease runs out.
+- Users with `IsPowerUser` = Yes get a **Settings** button that edits `PLEX_Config` (`scrConfig`). The check is in the app only, so restrict edit rights on the list if that matters.
+- Add `PLEX_Config` as a data source and refresh `PLEX_Users` and `PLEX_ClaimAssignments` in Studio. Turn on the release flow after importing the solution.
+
 ## Not done yet
 
 - `pac canvas pack` from YAML is a preview feature; the packed app is only validated by opening it in Studio.

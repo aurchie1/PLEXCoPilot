@@ -55,6 +55,7 @@ function Ensure-Field($list, $name, $type, [string[]]$choices, [switch]$index) {
         'Note'     { $col.text = @{ allowMultipleLines = $true; textType = 'plain' } }
         'Number'   { $col.number = @{} }
         'DateTime' { $col.dateTime = @{ format = 'dateOnly' } }
+        'Timestamp' { $col.dateTime = @{ format = 'dateTime' } }
         'Boolean'  { $col.boolean = @{} }
         'Choice'   { $col.choice = @{ allowTextEntry = $false; choices = $choices; displayAs = 'dropDown' } }
     }
@@ -126,6 +127,9 @@ Ensure-Field $l PL_SelfAuth Boolean
 Ensure-Field $l PL_Accrued Boolean
 # Computed by the EnrichClaim flow: 1..6 per assignmentRulesv1.0 buckets
 Ensure-Field $l PL_Bucket Number -index
+Ensure-Field $l PL_LeaseStart Timestamp
+Ensure-Field $l PL_Returned Boolean
+Ensure-Field $l PL_ImportAssignee Text
 
 # ---- PLEX_Users (roles) -------------------------------------------------------------
 $l = 'PLEX_Users'; Ensure-List $l
@@ -142,6 +146,10 @@ Ensure-Field $l IsAccrued Boolean
 Ensure-Field $l EmployeeName Text
 Ensure-Field $l SupervisorName Text
 Ensure-Field $l CanImport Boolean
+Ensure-Field $l IsPowerUser Boolean
+Ensure-Field $l LastAction Timestamp
+# Only needed when the export's "Assigned To" does not match first.last of the email.
+Ensure-Field $l ExportName Text
 
 # ---- PLEX_Imports (one row per upload; the CSV is its attachment) -------------------
 $l = 'PLEX_Imports'; Ensure-List $l
@@ -151,7 +159,21 @@ Ensure-Field $l Result Note
 # ---- PLEX_Config (tunable rule values) ----------------------------------------------
 $l = 'PLEX_Config'; Ensure-List $l
 Ensure-Field $l Value Text
-$config = [ordered]@{ BacklogDays = '125' }
+$config = [ordered]@{
+    BacklogDays        = '125'
+    GapCap             = '3'
+    TotalCap           = '5'
+    LeaseMinutes       = '60'
+    HeartbeatStart     = '14:30'
+    HeartbeatMinutes   = '30'
+    StationTarget      = '0'
+    PaceGoalFinishTime = '16:00'
+    GapWorkOnly        = 'No'
+    AuthWorkOnly       = 'No'
+    StationTimeZone    = 'Eastern Standard Time'
+    QueueTeam          = 'A&A Distribution'
+    QueueHolders       = 'jeffery herring,kerry chamberlain'
+}
 $have = @(Get-Items $l | ForEach-Object { $_.fields.Title })
 foreach ($k in $config.Keys) {
     if ($have -notcontains $k) { Add-Item $l @{ Title = $k; Value = $config[$k] } }

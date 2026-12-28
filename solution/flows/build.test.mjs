@@ -59,6 +59,8 @@ function evaluate(source, ctx) {
   return result;
 }
 
+let NOW = '2026-12-28T00:00:00Z';
+
 const FN = {
   concat: (...a) => a.map((x) => x ?? '').join(''),
   if: (c, a, b) => (c ? a : b),
@@ -79,7 +81,7 @@ const FN = {
   length: (a) => a.length,
   add: (a, b) => a + b,
   string: (x) => (typeof x === 'object' ? JSON.stringify(x) : String(x)),
-  union: (a, b) => ({ ...a, ...b }),
+  union: (...a) => Object.assign({}, ...a),
   json: JSON.parse,
   split: (s, a) => s.split(a),
   join: (a, s) => a.join(s),
@@ -89,7 +91,16 @@ const FN = {
   sub: (a, b) => a - b,
   trim: (s) => (s ?? '').trim(),
   endsWith: (s, a) => s.endsWith(a),
-  utcNow: () => '2026-12-28T00:00:00Z',
+  utcNow: () => NOW,
+  ticks: (s) => { assert.ok(s, 'ticks(null)'); return Date.parse(s) * 10000; },
+  mul: (a, b) => a * b,
+  less: (a, b) => a < b,
+  last: (a) => a?.at(-1) ?? null,
+  startsWith: (s, a) => s.startsWith(a),
+  convertFromUtc: (s, zone) => {
+    assert.equal(zone, 'Eastern Standard Time');
+    return new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' }).format(new Date(s));
+  },
   encodeUriComponent: encodeURIComponent,
   decodeUriComponent: decodeURIComponent,
 };
@@ -192,7 +203,8 @@ const assignment = (Id, extra) => ({
   Id, Title: `A${Id}`, ClaimId: `C${Id}`, UserId: null, PL_assignmentStatus: 'PendingAward', PL_Bucket: 6,
   PL_Sensitive: '0', PL_Excluded: false, PL_ALS: false, PL_BWN: false, PL_Accrued: false, DaysAssignedToRO: 1, ...extra,
 });
-const user = (email, extra) => ({ Title: email, UserEmail: email, Team: 'T1', ...extra });
+let userId = 0;
+const user = (email, extra) => ({ Id: ++userId, Title: email, UserEmail: email, Team: 'T1', ...extra });
 
 test('PickNextClaim applies bucket order and qualifications', () => {
   const db = {
@@ -268,8 +280,8 @@ test('EnrichClaim stamps the GAP team when ingestion advances the claim', () => 
 });
 
 test('ImportWorkQueue adds, updates, reopens, and never closes missing claims', () => {
-  const header = 'Claim ID,Date of Claim,Days Pending,Lifecycle Phase,Days Assigned to RO,Veteran Flash,Team,Veteran Name';
-  const line = (id, days, phase, flash = '') => `="${id}",="01/02/2026",="${days}",="${phase}",="7",${flash},="T1","DOE, ""JD"" JOHN"`;
+  const header = 'Claim ID,Date of Claim,Days Pending,Lifecycle Phase,Days Assigned to RO,Veteran Flash,Team,Veteran Name,Assigned To';
+  const line = (id, days, phase, flash = '') => `="${id}",="01/02/2026",="${days}",="${phase}",="7",${flash},="T1","DOE, ""JD"" JOHN",`;
   const csv = (...lines) => ({ 'export.csv': '\uFEFF' + [header, ...lines].join('\r\n') + '\r\n' });
   const db = { PLEX_Users: [user('i@x.gov', { CanImport: true }), user('n@x.gov')], PLEX_Imports: [{ Id: 1 }] };
   const load = (files, email = 'i@x.gov') => {
@@ -301,6 +313,69 @@ test('ImportWorkQueue adds, updates, reopens, and never closes missing claims', 
 
   assert.equal(load({ 'bad.csv': 'Claim ID,Team\n1,T' }).ImportStatus, 'Failed');
   assert.match(load({}).Result, /No \.csv file was found on import item 1/);
+});
+
+test('ImportWorkQueue honors Assigned To and keeps leases on repeat imports', () => {
+  const header = 'Claim ID,Date of Claim,Days Pending,Lifecycle Phase,Days Assigned to RO,Team,Assigned To';
+  const line = (id, team, who) => `${id},01/02/2026,1,Awaiting Award,7,${team},${who}`;
+  const rows = [
+    line(1, 'A&A Distribution', 'jeffery *herring'), line(2, 'RVSR 4', ''), line(3, 'VSR 4', 'bryan *holtz'),
+    line(4, 'VSR 4', 'some *outsider'), line(5, 'VSR 4', ''), line(6, 'A&A Distribution', ''), line(7, 'VSR 4', 'jeffery *herring'),
+  ];
+  const files = () => ({ 'e.csv': [header, ...rows].join('\n') });
+  const db = { PLEX_Users: [user('i@x.gov', { CanImport: true }), user('bryan.holtz@x.gov', { Title: 'Holtz' })], PLEX_Imports: [{ Id: 1 }] };
+  const load = () => run('PLEX - Import Work Queue', db, { ID: 1, email: 'i@x.gov' }, files());
+  NOW = '2026-12-28T12:00:00Z';
+  load();
+  const held = () => db.PLEX_ClaimAssignments.map((a) => a.UserId ?? null);
+  assert.deepEqual(held(), [null, null, 'bryan.holtz@x.gov', 'export:some outsider', null, null, 'export:jeffery herring']);
+  const [, , holtz, , returned] = db.PLEX_ClaimAssignments;
+  assert.equal(holtz.PL_GAPerOfRecord, 'bryan.holtz@x.gov');
+  assert.equal(returned.PL_Returned, true);
+
+  Object.assign(holtz, { UserId: null, AssignedTo: null, PL_LeaseStart: null });
+  NOW = '2026-12-28T15:00:00Z';
+  load();
+  assert.equal(holtz.UserId, null);
+  rows[3] = line(4, 'A&A Distribution', '');
+  load();
+  assert.equal(db.PLEX_ClaimAssignments[3].UserId, null);
+  NOW = '2026-12-28T00:00:00Z';
+});
+
+test('ReleaseStaleClaims applies the lease and the afternoon heartbeat', () => {
+  const held = (Id, start, extra) => assignment(Id, { UserId: 'a@x.gov', PL_GAPerOfRecord: 'a@x.gov', PL_LeaseStart: start, ...extra });
+  const released = (now, lastAction, ...claims) => {
+    NOW = now;
+    const db = { PLEX_Users: [user('a@x.gov', { LastAction: lastAction })], PLEX_ClaimAssignments: claims };
+    run('PLEX - Release Stale Claims', db, {});
+    return claims.filter((c) => c.UserId === null).map((c) => c.Id);
+  };
+  // 17:00Z is noon Eastern: only the 60 minute lease applies.
+  assert.deepEqual(released('2026-12-28T17:00:00Z', null,
+    held(1, '2026-12-28T16:00:00Z'), held(2, '2026-12-28T16:10:00Z'),
+    held(3, '2026-12-28T10:00:00Z', { PL_assignmentStatus: 'AwardCorrection' }),
+    held(4, '2026-12-28T10:00:00Z', { PL_Returned: true }),
+    held(5, '2026-12-28T10:00:00Z', { UserId: 'export:x y' })), [1]);
+  // 20:00Z is 3 PM Eastern.
+  assert.deepEqual(released('2026-12-28T20:00:00Z', null, held(1, '2026-12-28T19:20:00Z')), [1]);
+  assert.deepEqual(released('2026-12-28T20:00:00Z', '2026-12-28T19:45:00Z', held(1, '2026-12-28T19:20:00Z')), []);
+  assert.deepEqual(released('2026-12-28T19:45:00Z', null, held(1, '2026-12-28T19:05:00Z')), []);
+  NOW = '2026-12-28T00:00:00Z';
+});
+
+test('PickNextClaim enforces configured limits and work modes', () => {
+  const db = {
+    PLEX_Users: [user('a@x.gov')],
+    PLEX_Config: [{ Title: 'GapCap', Value: '1' }],
+    PLEX_ClaimAssignments: [assignment(1), assignment(2)],
+  };
+  const pick = (phase) => run('PLEX - Pick Next Claim', db, { text: 'a@x.gov', text_1: 'N', text_2: phase });
+  assert.equal(pick('gap').found, true);
+  assert.ok(db.PLEX_Users[0].LastAction);
+  assert.equal(pick('gap').bucketLabel, 'You are at your GAP claim limit');
+  db.PLEX_Config = [{ Title: 'GapWorkOnly', Value: 'yes' }];
+  assert.equal(pick('auth').bucketLabel, 'The station is on GAP work only');
 });
 
 test('EnrichClaim flags match the engine and settle without looping', () => {
