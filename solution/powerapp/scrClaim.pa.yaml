@@ -48,7 +48,8 @@ Screens:
           Control: Classic/Button@2.2.0
           Properties:
             Height: =45
-            OnSelect: =UpdateContext({showConcur: true})
+            OnSelect: |-
+              =UpdateContext({showConcur: true})
             Text: ="Authorize"
             Visible: =gStatus = "PendingAuth"
             Width: =180
@@ -130,7 +131,8 @@ Screens:
           Control: Classic/Button@2.2.0
           Properties:
             Height: =45
-            OnSelect: =UpdateContext({showSensitive: true})
+            OnSelect: |-
+              =UpdateContext({showSensitive: true})
             Text: ="Mark sensitive"
             Visible: =Value(Coalesce(gClaim.PL_Sensitive.Value, "0")) < 7
             Width: =180
@@ -203,7 +205,8 @@ Screens:
           Control: Classic/Button@2.2.0
           Properties:
             Height: =40
-            OnSelect: =UpdateContext({showConcur: false})
+            OnSelect: |-
+              =UpdateContext({showConcur: false})
             Text: ="Cancel"
             Visible: =showConcur
             Width: =120
@@ -237,7 +240,8 @@ Screens:
           Control: Classic/Button@2.2.0
           Properties:
             Height: =45
-            OnSelect: =UpdateContext({showSensitive: false})
+            OnSelect: |-
+              =UpdateContext({showSensitive: false})
             Text: ="Cancel"
             Visible: =showSensitive
             Width: =120
