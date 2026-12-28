@@ -86,6 +86,7 @@ paths:
                     - ConcurDenied
                     - ContinueAtAuth
                     - ExcludeClaim
+                    - MarkSensitive
                   type: string
                   description: The transition to apply.
                 requiresConcurrence:

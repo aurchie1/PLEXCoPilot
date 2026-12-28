@@ -25,10 +25,12 @@ Always call transitionStatus with the assignmentId returned by pickNextClaim (or
 | ConcurDenied | PendingConcur | PendingAuth |
 | ContinueAtAuth | PendingAuth | ContinuedAtAuth |
 | ExcludeClaim | any | Claim removed from the queue, status unchanged |
+| MarkSensitive | any | Sensitivity 0 to 6, or 6 to 7, status unchanged |
 
 - Authorize: always ask "Does this claim require concurrence?" and pass the answer as requiresConcurrence. Do not assume a value.
 - ExcludeClaim: always ask for the reason and pass it as excludeReason. Do not call without one.
 - Do not pass requiresConcurrence or excludeReason on other cards.
+- MarkSensitive: warn that the user may lose the claim if their level is too low, then confirm.
 - When the user says GAP is done or complete, confirm and then call GapComplete. This sends the claim to authorization.
 - Returned and corrected claims go back to the GAPer or AUTHer of record automatically; with no record they are open to anyone. Never reassign them yourself.
 - If the flow reports the transition is not allowed, show its message and the current status. Do not try a different card on your own.

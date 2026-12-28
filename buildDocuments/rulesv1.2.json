@@ -10,8 +10,7 @@
   "termLists": {
     "als":       ["Amyotrophic Lateral Sclerosis", "ALS"],
     "bwn":       ["Blue Water Navy", "Blue Water Agent Orange", "BWN", "Nehmer"],
-    "homeless":  ["Homeless"],
-    "sensitive": []
+    "homeless":  ["Homeless"]
   },
 
   "gates": {
@@ -66,14 +65,11 @@
     },
 
     "PL_Sensitive": {
-      "source": "derived",
-      "phase": "enrich",
-      "mode": "firstMatch",
-      "cases": [
-        { "when": { "field": "veteran.veteranFlash", "containsAny": ["Employee Claim"] }, "then": "7" },
-        { "when": { "field": "veteran.veteranFlash", "containsAny": "@sensitive" },       "then": "6" }
-      ],
-      "else": "0"
+      "source": "flow",
+      "description": "Every claim starts at 0. The MarkSensitive adaptive card raises it to 6, and a second mark raises it to 7",
+      "writers": ["card:MarkSensitive"],
+      "onIngest": "$keep",
+      "initial": "0"
     },
 
     "PL_Excluded": {

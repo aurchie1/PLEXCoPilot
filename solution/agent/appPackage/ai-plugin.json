@@ -3,7 +3,7 @@
     "schema_version": "v2.4",
     "name_for_human": "PLEX Claim Flows",
     "description_for_human": "Power Automate flows that pick the next PLEX claim and apply assignment status transitions.",
-    "description_for_model": "Use pickNextClaim to assign the next GAP or AUTH claim to the user. Use transitionStatus to move a claim through the assignment status state machine with one of the nine cards.",
+    "description_for_model": "Use pickNextClaim to assign the next GAP or AUTH claim to the user. Use transitionStatus to move a claim through the assignment status state machine with one of the ten cards.",
     "contact_email": "richard.colbert@va.gov",
     "namespace": "agent",
     "capabilities": {},

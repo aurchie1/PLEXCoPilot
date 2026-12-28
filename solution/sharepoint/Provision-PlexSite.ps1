@@ -75,6 +75,8 @@ Ensure-Field $l PL_ExcludedReason Text
 Ensure-Field $l PL_reworkIndicated Boolean
 Ensure-Field $l PL_reworkCount Number
 Ensure-Field $l PL_Sensitive Choice ('0','6','7')
+Ensure-Field $l PL_SelfAuth Boolean
+Ensure-Field $l PL_Accrued Boolean
 # Computed by the EnrichClaim flow: 1..6 per assignmentRulesv1.0 buckets
 Ensure-Field $l PL_Bucket Number -index
 
@@ -85,6 +87,13 @@ Ensure-Field $l Team Text
 Ensure-Field $l CanGap Boolean
 Ensure-Field $l CanAuth Boolean
 Ensure-Field $l IsAttyFeeAuthorizer Boolean
+Ensure-Field $l IsALS Boolean
+Ensure-Field $l IsBWN Boolean
+Ensure-Field $l SensitiveLevel Choice ('0','6','7')
+Ensure-Field $l IsSelfAuthorizer Boolean
+Ensure-Field $l IsAccrued Boolean
+Ensure-Field $l EmployeeName Text
+Ensure-Field $l SupervisorName Text
 
 # ---- PLEX_Config (tunable rule values) ----------------------------------------------
 $l = 'PLEX_Config'; Ensure-List $l

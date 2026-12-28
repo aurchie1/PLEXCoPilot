@@ -35,6 +35,12 @@ If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.
 ```
 Set `Visible` to `ThisItem.PL_assignmentStatus.Value = "PendingAward"`.
 
+"Mark sensitive" button on scrClaim (raises 0 to 6, then 6 to 7). Confirm first: the user can lose the claim.
+```
+Set(gResult, TransitionStatus.Run(gAssignmentId, "MarkSensitive", gUser.Email));
+If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error));
+```
+
 Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other.
 
 The app is not generated as a `.msapp`. Build it in Power Apps Studio from this scaffold, or unpack a created app with `pac canvas unpack`.
