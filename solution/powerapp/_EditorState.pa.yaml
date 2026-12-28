@@ -1,0 +1,5 @@
+EditorState:
+  ScreensOrder:
+    - scrHome
+    - scrClaim
+    - scrExclude

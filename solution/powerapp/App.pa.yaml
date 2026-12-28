@@ -1,0 +1,4 @@
+App:
+  Properties:
+    StartScreen: =scrHome
+    Theme: =PowerAppsTheme

@@ -1,38 +1,46 @@
-- scrExclude As screen:
-    Fill: =RGBA(245, 247, 250, 1)
-
-    - lblExclude As label:
-        Text: ="Exclude claim " & gClaim.ClaimId & " from the queue"
-        FontWeight: =FontWeight.Bold
-        Size: =20
-        X: =20
-        Y: =10
-        Width: =Parent.Width - 40
-        Height: =45
-
-    - txtReason As text:
-        HintText: ="Reason (required)"
-        Mode: =TextMode.MultiLine
-        X: =20
-        Y: =70
-        Width: =Parent.Width - 40
-        Height: =140
-
-    - btnExcludeGo As button:
-        Text: ="Exclude"
-        DisplayMode: =If(IsBlank(Trim(txtReason.Text)), DisplayMode.Disabled, DisplayMode.Edit)
-        OnSelect: |-
-          =Set(gResult, TransitionStatus.Run(gAssignmentId, "ExcludeClaim", gUser.Email, false, Trim(txtReason.Text)));
-          If(gResult.success, Reset(txtReason); Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
-        X: =20
-        Y: =230
-        Width: =160
-        Height: =45
-
-    - btnExcludeBack As button:
-        Text: ="Cancel"
-        OnSelect: =Navigate(scrClaim)
-        X: =200
-        Y: =230
-        Width: =160
-        Height: =45
+Screens:
+  scrExclude:
+    Properties:
+      Fill: =RGBA(245, 247, 250, 1)
+    Children:
+      - lblExclude:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Bold
+            Height: =45
+            Size: =20
+            Text: ="Exclude claim " & gClaim.ClaimId & " from the queue"
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =10
+      - txtReason:
+          Control: Classic/TextInput@2.3.2
+          Properties:
+            Default: =""
+            Height: =140
+            HintText: ="Reason (required)"
+            Mode: =TextMode.MultiLine
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =70
+      - btnExcludeGo:
+          Control: Classic/Button@2.2.0
+          Properties:
+            DisplayMode: =If(IsBlank(Trim(txtReason.Text)), DisplayMode.Disabled, DisplayMode.Edit)
+            Height: =45
+            OnSelect: |-
+              =Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "ExcludeClaim", text_2: gUser.Email, boolean: false, text_3: Trim(txtReason.Text)}));
+              If(gResult.success, Reset(txtReason); Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="Exclude"
+            Width: =160
+            X: =20
+            Y: =230
+      - btnExcludeBack:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: =Navigate(scrClaim)
+            Text: ="Cancel"
+            Width: =160
+            X: =200
+            Y: =230

@@ -3,3 +3,4 @@ solution/flows/exported/
 solution/flows/dist/
 
 buildDocuments/WorkQueueExport_*.csv
+solution/powerapp/dist/

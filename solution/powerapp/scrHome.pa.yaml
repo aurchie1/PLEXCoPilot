@@ -1,94 +1,121 @@
-- scrHome As screen:
-    Fill: =RGBA(245, 247, 250, 1)
-    OnVisible: |-
-      =ClearCollect(colBuckets,
-        AddColumns(
-          GroupBy(Filter(PLEX_ClaimAssignments, PL_Excluded <> true, IsBlank(UserId)), "PL_Bucket", "rows"),
-          "Cnt", CountRows(rows)));
-      ClearCollect(colMine, Filter(PLEX_ClaimAssignments, UserId = gUser.Email, PL_Excluded <> true))
-
-    - lblTitle As label:
-        Text: ="PLEX work queue"
-        Font: =Font.'Segoe UI'
-        FontWeight: =FontWeight.Bold
-        Size: =24
-        X: =20
-        Y: =10
-        Width: =Parent.Width - 40
-        Height: =50
-
-    - lblUser As label:
-        Text: =gUser.FullName & If(!IsBlank(gMe), "", "  (not in PLEX_Users, so only level 0 claims)")
-        X: =20
-        Y: =60
-        Width: =Parent.Width - 40
-        Height: =30
-
-    - btnGap As button:
-        Text: ="Get next claim (GAP)"
-        DisplayMode: =If(!IsBlank(gMe) && gMe.CanGap <> false, DisplayMode.Edit, DisplayMode.Disabled)
-        OnSelect: |-
-          =Set(gPhase, "gap");
-          Set(gPick, PickNextClaim.Run(gUser.Email, gUser.FullName, "gap"));
-          If(gPick.found,
-            Set(gAssignmentId, gPick.assignmentId);
-            Navigate(scrClaim),
-            Notify("No claims available", NotificationType.Information))
-        X: =20
-        Y: =100
-        Width: =260
-        Height: =50
-
-    - btnAuth As button:
-        Text: ="Get next claim (AUTH)"
-        DisplayMode: =If(!IsBlank(gMe) && gMe.CanAuth <> false, DisplayMode.Edit, DisplayMode.Disabled)
-        OnSelect: |-
-          =Set(gPhase, "auth");
-          Set(gPick, PickNextClaim.Run(gUser.Email, gUser.FullName, "auth"));
-          If(gPick.found,
-            Set(gAssignmentId, gPick.assignmentId);
-            Navigate(scrClaim),
-            Notify("No claims available", NotificationType.Information))
-        X: =300
-        Y: =100
-        Width: =260
-        Height: =50
-
-    - lblMine As label:
-        Text: ="My claims"
-        FontWeight: =FontWeight.Semibold
-        X: =20
-        Y: =170
-        Width: =300
-        Height: =30
-
-    - galMine As gallery.galleryVertical:
-        Items: =SortByColumns(colMine, "PL_Bucket", SortOrder.Ascending, "DaysAssignedToRO", SortOrder.Descending)
-        OnSelect: =Set(gAssignmentId, ThisItem.Title); Navigate(scrClaim)
-        X: =20
-        Y: =200
-        Width: =Parent.Width - 40
-        Height: =Parent.Height - 330
-        TemplateSize: =60
-
-        - lblMineClaim As label:
-            Text: =ThisItem.ClaimId & "   bucket " & ThisItem.PL_Bucket & "   " & ThisItem.PL_assignmentStatus.Value
-            X: =10
+Screens:
+  scrHome:
+    Properties:
+      Fill: =RGBA(245, 247, 250, 1)
+      OnVisible: |-
+        =Set(gUser, User());
+        Set(gMe, LookUp(PLEX_Users, UserEmail = gUser.Email));
+        Refresh(PLEX_ClaimAssignments);
+        ClearCollect(colBuckets,
+          AddColumns(
+            GroupBy(Filter(PLEX_ClaimAssignments, PL_Excluded <> true, IsBlank(UserId)), PL_Bucket, rows),
+            Cnt, CountRows(rows)));
+        ClearCollect(colMine, Filter(PLEX_ClaimAssignments, UserId = gUser.Email, PL_Excluded <> true))
+    Children:
+      - lblTitle:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Bold
+            Height: =50
+            Size: =24
+            Text: ="PLEX work queue"
+            Width: =Parent.Width - 40
+            X: =20
             Y: =10
-            Width: =Parent.TemplateWidth - 20
+      - lblUser:
+          Control: Label@2.5.1
+          Properties:
+            Height: =30
+            Text: |-
+              =gUser.FullName & If(IsBlank(gMe), "  (not in PLEX_Users, so you cannot get claims)", "")
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =60
+      - btnGap:
+          Control: Classic/Button@2.2.0
+          Properties:
+            DisplayMode: =If(!IsBlank(gMe) && gMe.CanGap <> false, DisplayMode.Edit, DisplayMode.Disabled)
+            Height: =50
+            OnSelect: |-
+              =IfError(
+                Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "gap"}));
+                If(gPick.found,
+                  Set(gAssignmentId, gPick.assignmentId);
+                  Navigate(scrClaim),
+                  Notify("No claims available", NotificationType.Information)),
+                Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
+            Text: ="Get next claim (GAP)"
+            Width: =260
+            X: =20
+            Y: =100
+      - btnAuth:
+          Control: Classic/Button@2.2.0
+          Properties:
+            DisplayMode: =If(!IsBlank(gMe) && gMe.CanAuth <> false, DisplayMode.Edit, DisplayMode.Disabled)
+            Height: =50
+            OnSelect: |-
+              =IfError(
+                Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "auth"}));
+                If(gPick.found,
+                  Set(gAssignmentId, gPick.assignmentId);
+                  Navigate(scrClaim),
+                  Notify("No claims available", NotificationType.Information)),
+                Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
+            Text: ="Get next claim (AUTH)"
+            Width: =260
+            X: =300
+            Y: =100
+      - lblMine:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Semibold
+            Height: =30
+            Text: ="My claims"
+            Width: =300
+            X: =20
+            Y: =170
+      - galMine:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            Height: =Parent.Height - 330
+            Items: =Sort(Sort(colMine, DaysAssignedToRO, SortOrder.Descending), PL_Bucket, SortOrder.Ascending)
+            TemplateSize: =60
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =200
+          Children:
+            - btnMineClaim:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Height: =44
+                  OnSelect: =Set(gAssignmentId, ThisItem.Title); Navigate(scrClaim)
+                  Text: |-
+                    =ThisItem.ClaimId & "   bucket " & ThisItem.PL_Bucket & "   " & ThisItem.PL_assignmentStatus.Value
+                  Width: =Parent.TemplateWidth - 20
+                  X: =10
+                  Y: =8
+      - lblOpen:
+          Control: Label@2.5.1
+          Properties:
             Height: =40
-
-    - lblOpen As label:
-        Text: ="Unassigned by bucket: " & Concat(SortByColumns(colBuckets, "PL_Bucket"), "#" & PL_Bucket & "=" & Cnt, "  ")
-        X: =20
-        Y: =Parent.Height - 120
-        Width: =Parent.Width - 40
-        Height: =40
-
-    - btnRefresh As button:
-        Text: ="Refresh"
-        OnSelect: =Select(scrHome)
-        X: =20
-        Y: =Parent.Height - 70
-        Width: =120
-        Height: =40
+            Text: |-
+              ="Unassigned by bucket: " & Concat(Sort(colBuckets, PL_Bucket), "#" & PL_Bucket & "=" & Cnt, "  ")
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =Parent.Height - 120
+      - btnRefresh:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: |-
+              =Refresh(PLEX_ClaimAssignments);
+              ClearCollect(colBuckets,
+                AddColumns(
+                  GroupBy(Filter(PLEX_ClaimAssignments, PL_Excluded <> true, IsBlank(UserId)), PL_Bucket, rows),
+                  Cnt, CountRows(rows)));
+              ClearCollect(colMine, Filter(PLEX_ClaimAssignments, UserId = gUser.Email, PL_Excluded <> true))
+            Text: ="Refresh"
+            Width: =120
+            X: =20
+            Y: =Parent.Height - 70

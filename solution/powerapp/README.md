@@ -1,35 +1,36 @@
 # PLEX canvas app
 
-Ready-to-paste screens: `scrHome.pa.yaml`, `scrClaim.pa.yaml`, `scrExclude.pa.yaml`. They use the standard SharePoint connector and the three imported flows only.
+Screen sources (`*.pa.yaml`) for a responsive app. They use the standard SharePoint connector and the imported flows only.
 
-## Build it (about 10 minutes)
+## Build it
 
-1. **Create the app.** In https://make.gov.powerapps.us choose **Create > Blank app > Blank canvas app**, name it `PLEX`, format **Tablet**.
-2. **Add data.** **Data > Add data > SharePoint**, site `https://dvagov.sharepoint.com/sites/PLEX`, then tick `PLEX_ClaimAssignments`, `PLEX_Claims` and `PLEX_Users`.
-3. **Add flows.** **Power Automate** pane > **Add flow**, add `PLEX - Pick Next Claim` and `PLEX - Transition Status`. Studio names them `PickNextClaim` and `TransitionStatus`. If the names differ, rename them in the formulas.
-4. **Add screens.** Insert two more screens and name them `scrClaim` and `scrExclude`; rename Screen1 to `scrHome`. Copy the full contents of the matching `.pa.yaml` file, select the screen in the tree view and press Ctrl+V.
-5. **App.OnStart.** Set this on **App**, then run **OnStart** once:
+1. **Create the app.** In https://make.gov.powerapps.us create a blank **Responsive** canvas app named `PLEXQueue`.
+2. **Add data.** `PLEX_ClaimAssignments`, `PLEX_Claims` and `PLEX_Users` from `https://dvagov.sharepoint.com/sites/PLEX`.
+3. **Add flows.** `PLEX - Pick Next Claim` and `PLEX - Transition Status`, then save.
+4. **Pack the screens** (run from an empty folder; `pac auth create --cloud UsGov` first):
 
 ```
-Set(gUser, User());
-Set(gMe, LookUp(PLEX_Users, Lower(UserEmail) = Lower(User().Email)));
+pac canvas download --name PLEXQueue --file-name PLEXQueue.msapp
+pac canvas unpack --msapp PLEXQueue.msapp --sources src --layout SourceCode
+Remove-Item src\Src\Screen1.pa.yaml
+Copy-Item C:\m365\PLEX\solution\powerapp\*.pa.yaml src\Src -Force
+pac canvas pack --sources src --msapp C:\m365\PLEX\solution\powerapp\dist\PLEXQueue.msapp --layout SourceCode --overwrite
 ```
 
-6. **scrClaim variables.** Add `UpdateContext({showConcur: false, showSensitive: false})` to the start of `scrClaim.OnVisible`.
-7. **Test.** Add yourself to `PLEX_Users` (`CanGap`, `CanAuth` set), load some claims, press **Get next claim (GAP)**.
-
-If pasting a whole screen fails, paste the controls one at a time. The property values are what matter.
+5. **Open** `dist\PLEXQueue.msapp` in Power Apps Studio, check **App checker**, save and publish.
 
 ## How it calls the flows
 
-- `PickNextClaim.Run(email, displayName, "gap" | "auth")` returns `found`, `claimId`, `assignmentId`, `bucket`, `bucketLabel`.
-- `TransitionStatus.Run(assignmentId, card, email, requiresConcurrence, excludeReason)` returns `success`, `message`, `newStatus`, `bucket`. Always pass all five values: `false` and `""` when a card doesn't use them.
+Flow inputs are optional, so they are passed as a record.
+
+- `'PLEX-PickNextClaim'.Run({text: email, text_1: displayName, text_2: "gap" | "auth"})` returns `found`, `claimId`, `assignmentId`, `bucket`, `bucketLabel`.
+- `'PLEX-TransitionStatus'.Run({text: assignmentId, text_1: card, text_2: email, boolean: requiresConcurrence, text_3: excludeReason})` returns `success`, `message`, `newStatus`, `bucket`.
 - Cards: `GapComplete`, `ReturnToRVSR`, `CorrectionComplete`, `ReturnForAwardCorrection`, `Authorize`, `ConcurApproved`, `ConcurDenied`, `ContinueAtAuth`, `ExcludeClaim`, `MarkSensitive`.
 
 Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other.
 
 ## Not done yet
 
-- No `.msapp`: `pac` isn't installed here and the format can't be hand-written safely.
+- `pac canvas pack` from YAML is a preview feature; the packed app is only validated by opening it in Studio.
 - `scrClaim` shows only status, dates, EP, flash and special issues. Add labels for more.
 - Share the app and the SharePoint site with your users. They need edit access to the lists because the flows run as the invoker.
