@@ -378,6 +378,17 @@ test('PickNextClaim enforces configured limits and work modes', () => {
   assert.equal(pick('auth').bucketLabel, 'The station is on GAP work only');
 });
 
+test('RVSR corrections, closed and continued claims do not count against caps', () => {
+  const done = ['RVSRCorrection', 'Closed', 'ContinuedAtAuth'].map((status, i) =>
+    assignment(i + 1, { UserId: 'a@x.gov', PL_assignmentStatus: status }));
+  const db = {
+    PLEX_Users: [user('a@x.gov', { CanAuth: true })],
+    PLEX_Config: [{ Title: 'GapCap', Value: '1' }, { Title: 'TotalCap', Value: '1' }],
+    PLEX_ClaimAssignments: [...done, assignment(4)],
+  };
+  assert.equal(run('PLEX - Pick Next Claim', db, { text: 'a@x.gov', text_1: 'N', text_2: 'gap' }).assignmentId, 'A4');
+});
+
 test('EnrichClaim flags match the engine and settle without looping', () => {
   const claims = [
     { veteranFlash: 'ALS; Homeless', daysPending: 10, epCode: '400' },
