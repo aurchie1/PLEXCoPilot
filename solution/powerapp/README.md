@@ -3,8 +3,8 @@
 Data sources: `PLEX_ClaimAssignments`, `PLEX_Claims`, `PLEX_Users`. Flows: `PickNextClaim`, `TransitionStatus`.
 
 ## Screens
-1. **scrHome**: queue counts per bucket, "Get next claim (GAP)" and "Get next claim (AUTH)" buttons.
-2. **scrClaim**: claim detail, bucket badge, rework count, action buttons for the cards in `TransitionStatus`.
+1. **scrHome**: queue counts per bucket, "Get next claim (GAP)" and "Get next claim (AUTH)" buttons, and a "My claims" gallery (`Filter(PLEX_ClaimAssignments, UserId = gUser.Email)`) so auto-returned claims are visible.
+2. **scrClaim**: claim detail, bucket badge, rework count, action buttons for the cards in `TransitionStatus`, including "GAP complete".
 3. **scrExclude**: reason entry that calls `TransitionStatus` with `ExcludeClaim`.
 
 ## Power Fx
@@ -27,6 +27,13 @@ Get next claim:
 Set(gPick, PickNextClaim.Run(gUser.Email, gUser.FullName, "gap"));
 If(gPick.found, Navigate(scrClaim), Notify("No claims available", NotificationType.Information));
 ```
+
+"GAP complete" button on scrClaim (`gAssignmentId` is the selected claim's assignment id; match the argument order to the flow trigger):
+```
+Set(gResult, TransitionStatus.Run(gAssignmentId, "GapComplete", gUser.Email));
+If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error));
+```
+Set `Visible` to `ThisItem.PL_assignmentStatus.Value = "PendingAward"`.
 
 Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other.
 

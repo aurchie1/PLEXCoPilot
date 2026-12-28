@@ -1,9 +1,9 @@
 {
   "name": "PLEX - Transition Status",
-  "description": "Applies the card-driven transitions in rulesv1.2.json stateMachines.assignmentStatus. Called by the Power App and by the agent's adaptive cards.",
+  "description": "Applies the card-driven transitions in rulesv1.2.json stateMachines.assignmentStatus. Called by the Power App. Standard connectors only.",
   "trigger": {
-    "type": "Request (When an agent calls the flow)",
-    "inputs": { "assignmentId": "string", "card": "ReturnToRVSR | CorrectionComplete | ReturnForAwardCorrection | Authorize | ConcurApproved | ConcurDenied | ContinueAtAuth | ExcludeClaim", "requiresConcurrence": "boolean", "excludeReason": "string", "userEmail": "string" }
+    "type": "PowerApps (V2)",
+    "inputs": { "assignmentId": "string", "card": "GapComplete | ReturnToRVSR | CorrectionComplete | ReturnForAwardCorrection | Authorize | ConcurApproved | ConcurDenied | ContinueAtAuth | ExcludeClaim", "requiresConcurrence": "boolean", "excludeReason": "string", "userEmail": "string" }
   },
   "outputs": { "success": "boolean", "message": "string", "claimId": "string", "assignmentId": "string", "card": "string", "previousStatus": "string", "newStatus": "string", "bucket": "number", "bucketLabel": "string" },
   "actions": [
@@ -12,6 +12,7 @@
       "id": "Lookup_transition",
       "type": "Switch on (current PL_assignmentStatus, card)",
       "table": [
+        ["PendingAward",    "GapComplete",              "PendingAuth"],
         ["PendingAward",    "ReturnToRVSR",             "RVSRCorrection"],
         ["PendingAuth",     "ReturnToRVSR",             "RVSRCorrection"],
         ["RVSRCorrection",  "CorrectionComplete",       "PendingAward"],
@@ -37,14 +38,14 @@
       }
     },
     {
-      "id": "Record_owners_of_record",
-      "description": "On first GAP completion stamp PL_GAPerOfRecord and PL_GappedByTeam. On Authorize stamp PL_AuthOfRecord and PL_AuthByTeam. AwardCorrection (bucket 4) routes back to these people.",
+      "id": "Record_owners",
+      "condition": "card = GapComplete or Authorize",
+      "description": "GapComplete: if PL_GAPerOfRecord is empty set it to userEmail, with PL_GappedByTeam. Authorize: set PL_AuthOfRecord = userEmail and PL_AuthByTeam. PickNextClaim also sets the records on first assignment.",
       "connector": "SharePoint - Update item"
     },
     {
-      "id": "Auto_assign_award_return",
-      "condition": "<to> = AwardCorrection",
-      "description": "Set UserId/AssignedTo to PL_GAPerOfRecord, else PL_AuthOfRecord, so the claim goes straight back to its person of record. If both are empty, set UserId = null so the claim is available to anyone.",
+      "id": "Route_to_person_of_record",
+      "description": "Set UserId by <to>: PendingAward = PL_GAPerOfRecord; AwardCorrection = PL_GAPerOfRecord, else PL_AuthOfRecord; PendingAuth = PL_AuthOfRecord. An empty result sets UserId and AssignedTo to null (up for grabs). Other states keep the current UserId. AssignedTo is the PLEX_Users.Title of that email.",
       "connector": "SharePoint - Update item"
     },
     { "id": "Re-run_enrich", "description": "Enrich recomputes PL_Bucket because AwardCorrection moves a claim to bucket 4" },

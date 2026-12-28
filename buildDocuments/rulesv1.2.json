@@ -173,6 +173,7 @@
         { "from": null,              "to": "PendingAuth",     "by": ["ingestion"], "when": { "field": "lifecyclePhase", "equals": "Awaiting Authorization" } },
         { "from": "PendingAward",    "to": "PendingAuth",     "by": ["ingestion", "flow"], "when": { "field": "lifecyclePhase", "equals": "Awaiting Authorization" } },
 
+        { "from": "PendingAward",    "to": "PendingAuth",     "by": ["flow"], "card": "GapComplete" },
         { "from": "PendingAward",    "to": "RVSRCorrection",  "by": ["flow"], "card": "ReturnToRVSR" },
         { "from": "PendingAuth",     "to": "RVSRCorrection",  "by": ["flow"], "card": "ReturnToRVSR" },
         { "from": "RVSRCorrection",  "to": "PendingAward",    "by": ["flow"], "card": "CorrectionComplete" },

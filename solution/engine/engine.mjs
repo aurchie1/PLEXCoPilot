@@ -83,8 +83,30 @@ export function pickNext(claims, user, phase) {
   return claims.filter((c) => eligibleFor(c, user, phase)).sort(compareClaims)[0] ?? null;
 }
 
+// The first assignment in a phase sets the GAPer / AUTHer of record.
+export function assign(c, user, phase) {
+  const record = phase === 'gap' ? 'gaperOfRecord' : 'autherOfRecord';
+  return { ...c, userId: user.email, [record]: c[record] || user.email };
+}
+
+// Who holds a claim when it enters a work queue; null means up for grabs.
+function ownerFor(status, c) {
+  if (status === 'PendingAward') return c.gaperOfRecord || null;
+  if (status === 'AwardCorrection') return c.gaperOfRecord || c.autherOfRecord || null;
+  if (status === 'PendingAuth') return c.autherOfRecord || null;
+  return c.userId;
+}
+
+// Ingestion can also report GAP completion as a lifecycle phase change to Awaiting Authorization.
+export function advanceToAuth(c, now = new Date().toISOString()) {
+  if (c.status !== 'PendingAward') return c;
+  const next = { ...c, status: 'PendingAuth', PL_currentStatusTime: now };
+  return { ...next, userId: ownerFor(next.status, next) };
+}
+
 // ---- state machine (rulesv1.2.json stateMachines.assignmentStatus) ----
 const T = {
+  'PendingAward|GapComplete': 'PendingAuth',
   'PendingAward|ReturnToRVSR': 'RVSRCorrection',
   'PendingAuth|ReturnToRVSR': 'RVSRCorrection',
   'RVSRCorrection|CorrectionComplete': 'PendingAward',
@@ -117,7 +139,8 @@ export function transition(c, card, input = {}, now = new Date().toISOString()) 
     next.PL_reworkCount = (c.PL_reworkCount ?? 0) + 1;
   }
   if (card === 'Authorize' && input.user) next.autherOfRecord = input.user;
-  if (to === 'AwardCorrection') next.userId = c.gaperOfRecord || c.autherOfRecord || null;
+  if (card === 'GapComplete' && input.user) next.gaperOfRecord ||= input.user;
+  next.userId = ownerFor(to, next);
   next.PL_Bucket = bucketOf(next, to);
   return next;
 }

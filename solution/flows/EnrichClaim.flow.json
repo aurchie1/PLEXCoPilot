@@ -4,6 +4,11 @@
   "trigger": { "type": "SharePoint - When an item is created or modified", "list": "PLEX_ClaimAssignments", "guard": "Trigger condition: @not(equals(triggerOutputs()?['body/PL_Excluded'], true))" },
   "actions": [
     { "id": "Get_claim", "connector": "SharePoint - Get items", "list": "PLEX_Claims", "filter": "Title eq '@{triggerOutputs()?['body/ClaimId']}'", "top": 1 },
+    {
+      "id": "Apply_ingestion_status",
+      "type": "Condition",
+      "description": "Skip when PL_Excluded. Empty status: LifecyclePhase 'Awaiting Award' = PendingAward, 'Awaiting Authorization' = PendingAuth. PendingAward with LifecyclePhase 'Awaiting Authorization' = GAP complete: move to PendingAuth and set UserId = PL_AuthOfRecord, or null when empty. Set PL_currentStatusTime, append PLEX_StatusHistory, and set an empty PL_Excluded to false so the pick filter matches."
+    },
     { "id": "Load_terms", "connector": "SharePoint - Get items", "list": "PLEX_TermLists", "note": "Group by ListName into an object of arrays" },
     {
       "id": "Compose_flags",

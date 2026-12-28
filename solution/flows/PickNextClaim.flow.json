@@ -1,8 +1,8 @@
 {
   "name": "PLEX - Pick Next Claim",
-  "description": "Implements assignmentRulesv1.0.json selection. Called by the Power App and by the PLEX agent. Bucket order first, then DaysAssignedToRO desc, DateOfClaim asc, ClaimId asc.",
+  "description": "Implements assignmentRulesv1.0.json selection. Called by the Power App.",
   "trigger": {
-    "type": "PowerAppV2 / Request (When an agent calls the flow)",
+    "type": "PowerApps (V2)",
     "inputs": { "userEmail": "string", "userDisplayName": "string", "phase": "string: gap | auth" }
   },
   "outputs": { "claimId": "string", "assignmentId": "string", "bucket": "number", "bucketLabel": "string", "found": "boolean" },
@@ -21,7 +21,7 @@
       "filter": [
         "PL_Excluded ne 1",
         "UserId eq null",
-        "@{if(equals(triggerBody()?['phase'],'gap'), 'PL_assignmentStatus eq ''PendingAward'' or PL_assignmentStatus eq ''AwardCorrection''', 'PL_assignmentStatus eq ''PendingAuth'' or PL_assignmentStatus eq ''AwardCorrection''')}",
+        "@{if(equals(triggerBody()?['phase'],'gap'), '(PL_assignmentStatus eq ''PendingAward'' or PL_assignmentStatus eq ''AwardCorrection'')', '(PL_assignmentStatus eq ''PendingAuth'' or PL_assignmentStatus eq ''AwardCorrection'')')}",
         "(PL_Bucket ne 4 or PL_GAPerOfRecord eq '@{triggerBody()?['userEmail']}' or PL_AuthOfRecord eq '@{triggerBody()?['userEmail']}' or (PL_GAPerOfRecord eq null and PL_AuthOfRecord eq null))",
         "(PL_Bucket ne 5 or '@{triggerBody()?['phase']}' eq 'gap' or '@{first(outputs('Get_user_roles')?['body/value'])?['IsAttyFeeAuthorizer']}' eq 'true')"
       ],
@@ -37,7 +37,11 @@
         "UserId": "@{triggerBody()?['userEmail']}",
         "AssignedTo": "@{triggerBody()?['userDisplayName']}",
         "PL_GAPAssigned": "@{if(equals(triggerBody()?['phase'],'gap'), triggerBody()?['userEmail'], item()?['PL_GAPAssigned'])}",
-        "PL_AUTHAssigned": "@{if(equals(triggerBody()?['phase'],'auth'), triggerBody()?['userEmail'], item()?['PL_AUTHAssigned'])}"
+        "PL_AUTHAssigned": "@{if(equals(triggerBody()?['phase'],'auth'), triggerBody()?['userEmail'], item()?['PL_AUTHAssigned'])}",
+        "PL_GAPerOfRecord": "@{if(and(equals(triggerBody()?['phase'],'gap'), empty(item()?['PL_GAPerOfRecord'])), triggerBody()?['userEmail'], item()?['PL_GAPerOfRecord'])}",
+        "PL_AuthOfRecord": "@{if(and(equals(triggerBody()?['phase'],'auth'), empty(item()?['PL_AuthOfRecord'])), triggerBody()?['userEmail'], item()?['PL_AuthOfRecord'])}",
+        "PL_GappedByTeam": "When PL_GAPerOfRecord is first set, the user's PLEX_Users.Team",
+        "PL_AuthByTeam": "When PL_AuthOfRecord is first set, the user's PLEX_Users.Team"
       },
       "concurrency": "Re-read the item ETag and retry once so two users cannot get the same claim"
     },

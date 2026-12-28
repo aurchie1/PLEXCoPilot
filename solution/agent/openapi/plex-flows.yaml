@@ -55,6 +55,7 @@ paths:
                 card:
                   type: string
                   enum:
+                    - GapComplete
                     - ReturnToRVSR
                     - CorrectionComplete
                     - ReturnForAwardCorrection

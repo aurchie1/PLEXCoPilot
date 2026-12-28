@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enrich, pickNext, transition, compareClaims } from './engine.mjs';
+import { enrich, pickNext, transition, compareClaims, assign, advanceToAuth } from './engine.mjs';
 
 const mk = (o) => {
   const c = { status: 'PendingAward', daysPending: 10, epCode: '020', ...o };
@@ -83,6 +83,24 @@ test('award return auto-assigns to the person of record, else is up for grabs', 
   const none = transition({ ...base, userId: 'u@x.gov' }, 'ReturnForAwardCorrection');
   assert.equal(none.userId, null);
   assert.equal(pickNext([none], anyone, 'gap').claimId, 'x');
+});
+
+test('claim moves between GAPer and AUTHer of record across the whole cycle', () => {
+  const g = { email: 'g@x.gov' };
+  const u = { email: 'u@x.gov' };
+  let c = assign(mk({ claimId: 'y' }), g, 'gap');
+  assert.equal(advanceToAuth(c).userId, null);
+  c = transition(c, 'GapComplete');
+  assert.equal(c.status, 'PendingAuth');
+  assert.equal(c.userId, null);
+  c = assign(c, u, 'auth');
+  c = transition(c, 'ReturnForAwardCorrection');
+  assert.equal(c.userId, g.email);
+  c = transition(c, 'CorrectionComplete');
+  assert.equal(c.userId, u.email);
+  c = transition(c, 'ReturnToRVSR');
+  c = transition(c, 'CorrectionComplete');
+  assert.equal(c.userId, g.email);
 });
 
 test('state machine', () => {
