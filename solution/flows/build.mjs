@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.5';
+const VERSION = '1.0.0.6';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -522,6 +522,10 @@ function importWorkQueue() {
   const work = {
     Get_attachments: attachment('GetItemAttachments'),
     Csv_files: where("body('Get_attachments')", "endsWith(toLower(item()?['DisplayName']), '.csv')"),
+    If_no_csv: when("equals(length(body('Csv_files')), 0)", {
+      Set_no_csv: setImport('Failed', "'No .csv file was attached to this upload. Choose the file and import again.'"),
+      Stop_no_csv: { type: 'Terminate', inputs: { runStatus: 'Cancelled' } },
+    }),
     Get_content: attachment('GetAttachmentContent', { attachmentId: "@first(body('Csv_files'))?['Id']" }),
     // ="..." is the export's Excel-safe wrapper.
     Text: compose(`@replace(replace(replace(base64ToString(body('Get_content')?['$content']), decodeUriComponent('%EF%BB%BF'), ''), ${CR}, ''), '="', '"')`),

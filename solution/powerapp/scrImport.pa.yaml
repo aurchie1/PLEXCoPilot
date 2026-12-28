@@ -86,7 +86,7 @@ Screens:
               =Patch(PLEX_Imports, Self.LastSubmit, {ImportStatus: "Ready"});
               NewForm(Self);
               Refresh(PLEX_Imports);
-              Notify("Uploaded. The import starts within about a minute.", NotificationType.Success)
+              Notify("File sent, not yet imported. Select Refresh status in a minute or two for the result.", NotificationType.Information)
             Width: =Parent.Width - 40
             X: =20
             Y: =60

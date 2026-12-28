@@ -296,6 +296,7 @@ test('ImportWorkQueue adds, updates, reopens, and never closes missing claims', 
   assert.equal(db.PLEX_StatusHistory.length, 1);
 
   assert.equal(load({ 'bad.csv': 'Claim ID,Team\n1,T' }).ImportStatus, 'Failed');
+  assert.match(load({}).Result, /No \.csv file/);
 });
 
 test('EnrichClaim flags match the engine and settle without looping', () => {
