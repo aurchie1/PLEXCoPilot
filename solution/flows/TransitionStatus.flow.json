@@ -40,7 +40,7 @@
     {
       "id": "Record_owners",
       "condition": "card = GapComplete or Authorize",
-      "description": "GapComplete: if PL_GAPerOfRecord is empty set it to userEmail, with PL_GappedByTeam. Authorize: set PL_AuthOfRecord = userEmail and PL_AuthByTeam. PickNextClaim also sets the records on first assignment.",
+      "description": "GapComplete: if PL_GAPerOfRecord is empty set it to userEmail. PL_GappedByTeam is set to the GAPer of record's team only when the claim moves PendingAward to PendingAuth (this card or ingestion). Authorize: set PL_AuthOfRecord = userEmail and PL_AuthByTeam. PickNextClaim also sets the records on first assignment.",
       "connector": "SharePoint - Update item"
     },
     {

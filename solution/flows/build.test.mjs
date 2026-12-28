@@ -177,7 +177,7 @@ test('PickNextClaim applies bucket order and qualifications', () => {
   assert.equal(pick('a@x.gov', 'gap').assignmentId, 'A5');
   assert.equal(pick('s@x.gov', 'gap').assignmentId, 'A1');
   assert.equal(db.PLEX_ClaimAssignments[0].PL_GAPerOfRecord, 's@x.gov');
-  assert.equal(db.PLEX_ClaimAssignments[0].PL_GappedByTeam, 'T1');
+  assert.equal(db.PLEX_ClaimAssignments[0].PL_GappedByTeam, undefined);
   assert.equal(pick('a@x.gov', 'auth').found, false);
 });
 
@@ -203,6 +203,7 @@ test('TransitionStatus routes, self-auth keeps, and MarkSensitive clears unquali
   assert.equal(go('A1', 'GapComplete').newStatus, 'PendingAuth');
   assert.equal(kept.UserId, 'g@x.gov');
   assert.equal(go('A2', 'GapComplete').success, true);
+  assert.equal(released.PL_GappedByTeam, 'T1');
   assert.equal(released.UserId, null);
   assert.equal(go('A2', 'Authorize').message, 'requiresConcurrence is required');
   assert.equal(go('A2', 'ConcurDenied').success, false);
@@ -216,6 +217,17 @@ test('TransitionStatus routes, self-auth keeps, and MarkSensitive clears unquali
   assert.equal(go('A1', 'ExcludeClaim', { text_3: 'dup' }).success, true);
   assert.equal(kept.PL_Excluded, true);
   assert.equal(db.PLEX_StatusHistory.length, 4);
+});
+
+test('EnrichClaim stamps the GAP team when ingestion advances the claim', () => {
+  const db = {
+    PLEX_Users: [user('g@x.gov')],
+    PLEX_ClaimAssignments: [assignment(1, { PL_GAPerOfRecord: 'g@x.gov', UserId: 'g@x.gov' })],
+    PLEX_Claims: [{ Title: 'C1', LifecyclePhase: 'Awaiting Authorization' }],
+  };
+  run('PLEX - Enrich Claim', db, { ID: 1 });
+  assert.equal(db.PLEX_ClaimAssignments[0].PL_assignmentStatus, 'PendingAuth');
+  assert.equal(db.PLEX_ClaimAssignments[0].PL_GappedByTeam, 'T1');
 });
 
 test('EnrichClaim flags match the engine and settle without looping', () => {

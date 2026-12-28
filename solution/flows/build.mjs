@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.2';
+const VERSION = '1.0.0.3';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -137,7 +137,6 @@ function pickNextClaim() {
           PL_AUTHAssigned: `@if(${gap}, ${claim}?['PL_AUTHAssigned'], triggerBody()?['text'])`,
           PL_GAPerOfRecord: record('PL_GAPerOfRecord', 'gap', "triggerBody()?['text']"),
           PL_AuthOfRecord: record('PL_AuthOfRecord', 'auth', "triggerBody()?['text']"),
-          PL_GappedByTeam: team('PL_GappedByTeam', 'PL_GAPerOfRecord', 'gap'),
           PL_AuthByTeam: team('PL_AuthByTeam', 'PL_AuthOfRecord', 'auth'),
         }),
         Assign_claim: merge(`${claim}?['Id']`, "outputs('Fields')", "body('Fresh')?['odata.etag']"),
@@ -231,7 +230,8 @@ function transitionStatus() {
       PL_reworkCount: `@add(int(coalesce(${c}?['PL_reworkCount'], 0)), if(${rework}, 1, 0))`,
       PL_GAPerOfRecord: `@${gaper}`,
       PL_AuthOfRecord: `@${auther}`,
-      PL_GappedByTeam: `@if(${stamped}, ${userOf('Find_actor')}?['Team'], ${c}?['PL_GappedByTeam'])`,
+      // A claim only counts as gapped once it leaves PendingAward for PendingAuth.
+      PL_GappedByTeam: `@if(and(equals(${card}, 'GapComplete'), empty(${c}?['PL_GappedByTeam'])), ${userOf('Find_gaper')}?['Team'], ${c}?['PL_GappedByTeam'])`,
       PL_AuthByTeam: `@if(equals(${card}, 'Authorize'), ${userOf('Find_actor')}?['Team'], if(${keep}, ${userOf('Find_gaper')}?['Team'], ${c}?['PL_AuthByTeam']))`,
       UserId: `@${owner}`,
       AssignedTo: `@if(empty(${owner}), null, coalesce(${userOf('Find_owner')}?['Title'], ${c}?['AssignedTo']))`,
@@ -378,6 +378,7 @@ function enrichClaim() {
             PL_assignmentStatus: `@${status}`,
             PL_currentStatusTime: '@utcNow()',
             PL_AuthOfRecord: `@${auther}`,
+            PL_GappedByTeam: `@if(and(${advance}, empty(${a}?['PL_GappedByTeam'])), ${gaper}?['Team'], ${a}?['PL_GappedByTeam'])`,
             UserId: `@if(${advance}, ${orNull(auther)}, ${a}?['UserId'])`,
             AssignedTo: `@if(and(${advance}, empty(${auther})), null, ${a}?['AssignedTo'])`,
           }),

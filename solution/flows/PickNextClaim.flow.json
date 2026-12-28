@@ -52,7 +52,6 @@
         "PL_AUTHAssigned": "@{if(equals(triggerBody()?['phase'],'auth'), triggerBody()?['userEmail'], item()?['PL_AUTHAssigned'])}",
         "PL_GAPerOfRecord": "@{if(and(equals(triggerBody()?['phase'],'gap'), empty(item()?['PL_GAPerOfRecord'])), triggerBody()?['userEmail'], item()?['PL_GAPerOfRecord'])}",
         "PL_AuthOfRecord": "@{if(and(equals(triggerBody()?['phase'],'auth'), empty(item()?['PL_AuthOfRecord'])), triggerBody()?['userEmail'], item()?['PL_AuthOfRecord'])}",
-        "PL_GappedByTeam": "When PL_GAPerOfRecord is first set, the user's PLEX_Users.Team",
         "PL_AuthByTeam": "When PL_AuthOfRecord is first set, the user's PLEX_Users.Team"
       },
       "concurrency": "Re-read the item ETag and retry once so two users cannot get the same claim"

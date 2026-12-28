@@ -115,7 +115,7 @@
     "PL_GAPAssigned":   { "source": "manual", "gate": "isAssigned" },
     "PL_AUTHAssigned":  { "source": "manual", "gate": "isAssigned" },
     "PL_GAPerOfRecord": { "source": "manual", "gate": "isGapAssigned" },
-    "PL_GappedByTeam":  { "source": "manual", "gate": "isGapAssigned" },
+    "PL_GappedByTeam":  { "source": "stateMachine", "setOn": { "from": "PendingAward", "to": "PendingAuth" }, "value": "team of PL_GAPerOfRecord" },
     "PL_AuthOfRecord":  { "source": "manual", "gate": "isAuthAssigned" },
     "PL_AuthByTeam":    { "source": "manual", "gate": "isAuthAssigned" }
   },
