@@ -33,10 +33,10 @@ function Get-All($uri) {
 }
 
 $script:listIds = @{}
-function Ensure-List($title) {
+function Ensure-List($title, $template = 'genericList') {
     $found = Get-All "https://graph.microsoft.com/v1.0/sites/$siteId/lists?`$select=id,displayName" | Where-Object displayName -eq $title
     if ($found) { $script:listIds[$title] = $found.id; return }
-    $body = @{ displayName = $title; list = @{ template = 'genericList' } } | ConvertTo-Json -Depth 5
+    $body = @{ displayName = $title; list = @{ template = $template } } | ConvertTo-Json -Depth 5
     $new = Invoke-MgGraphRequest -Method POST -Uri "https://graph.microsoft.com/v1.0/sites/$siteId/lists" -Body $body -ContentType 'application/json'
     $script:listIds[$title] = $new.id
     Write-Host "Created list $title"
@@ -173,6 +173,7 @@ $config = [ordered]@{
     StationTimeZone    = 'Eastern Standard Time'
     QueueTeam          = 'A&A Distribution'
     QueueHolders       = 'jeffery herring,kerry chamberlain'
+    HistoryMaxRows     = '4000'
 }
 $have = @(Get-Items $l | ForEach-Object { $_.fields.Title })
 foreach ($k in $config.Keys) {
@@ -204,5 +205,9 @@ Ensure-Field $l FromStatus Text
 Ensure-Field $l ToStatus Text
 Ensure-Field $l Card Text
 Ensure-Field $l ChangedBy Text
+Ensure-Field $l ActionTime Timestamp
+
+# Older history rows are moved here as CSV files.
+Ensure-List 'PLEX_Archive' 'documentLibrary'
 
 Write-Host 'Done.'

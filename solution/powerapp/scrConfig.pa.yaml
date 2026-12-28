@@ -60,6 +60,7 @@ Screens:
                       With({ok:
                           If(key in ["GapCap", "TotalCap", "StationTarget", "BacklogDays"], IsMatch(v, "\d{1,5}"),
                             key in ["LeaseMinutes", "HeartbeatMinutes"], IsMatch(v, "[1-9]\d{0,3}"),
+                            key = "HistoryMaxRows", IsMatch(v, "[1-9]\d{2}|[1-4]\d{3}"),
                             key in ["HeartbeatStart", "PaceGoalFinishTime"], IsMatch(v, "([01]\d|2[0-3]):[0-5]\d"),
                             key in ["GapWorkOnly", "AuthWorkOnly"], Lower(v) = "no" || (Lower(v) = "yes" &&
                               Lower(Coalesce(LookUp(PLEX_Config, Title = If(key = "GapWorkOnly", "AuthWorkOnly", "GapWorkOnly")).Value, "")) <> "yes"),

@@ -101,6 +101,10 @@ const FN = {
     assert.equal(zone, 'Eastern Standard Time');
     return new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' }).format(new Date(s));
   },
+  take: (a, n) => { assert.ok(n >= 0, `take(${n})`); return a.slice(0, n); },
+  min: Math.min,
+  div: (a, b) => Math.trunc(a / b),
+  formatDateTime: (s) => s.replace(/[-:]/g, '').replace('T', '_').slice(0, 15),
   encodeUriComponent: encodeURIComponent,
   decodeUriComponent: decodeURIComponent,
 };
@@ -145,8 +149,17 @@ function run(name, db, trigger, files = {}) {
       const path = decodeURIComponent(/@p='(.*)'$/.exec(uri)[1]).replaceAll("''", "'");
       return String(files[path.replace('/sites/PLEX/', '')]);
     }
+    const file = /Files\/add\(url='([^']+)'/.exec(uri);
+    if (file) {
+      files[file[1]] = resolve(p['parameters/body']);
+      return {};
+    }
     const [, list, id, query] = /getbytitle\('(\w+)'\)\/items(?:\((\d+)\))?(?:\?(.*))?/.exec(uri);
     const rows = (db[list] ??= []);
+    if (p['parameters/method'] === 'DELETE') {
+      rows.splice(rows.findIndex((r) => r.Id === Number(id)), 1);
+      return {};
+    }
     if (p['parameters/method'] === 'GET') {
       if (id) return { ...rows.find((r) => r.Id === Number(id)) };
       const q = new URLSearchParams(query);
@@ -387,6 +400,21 @@ test('RVSR corrections, closed and continued claims do not count against caps', 
     PLEX_ClaimAssignments: [...done, assignment(4)],
   };
   assert.equal(run('PLEX - Pick Next Claim', db, { text: 'a@x.gov', text_1: 'N', text_2: 'gap' }).assignmentId, 'A4');
+});
+
+test('ArchiveHistory moves the oldest rows to CSV only past the limit', () => {
+  const rows = (n) => Array.from({ length: n }, (_, i) => ({ Id: i + 1, ClaimId: `C${i + 1}`, Card: 'a "b"', ActionTime: NOW }));
+  const db = { PLEX_Config: [{ Title: 'HistoryMaxRows', Value: '4' }], PLEX_StatusHistory: rows(4) };
+  const files = {};
+  run('PLEX - Archive History', db, {}, files);
+  assert.equal(db.PLEX_StatusHistory.length, 4);
+  assert.deepEqual(files, {});
+  db.PLEX_StatusHistory = rows(5);
+  run('PLEX - Archive History', db, {}, files);
+  assert.deepEqual(db.PLEX_StatusHistory.map((r) => r.Id), [4, 5]);
+  const csv = Object.values(files)[0].split('\r\n');
+  assert.equal(csv.length, 4);
+  assert.equal(csv[1], `"1","C1","","","","a ""b""","","${NOW}"`);
 });
 
 test('EnrichClaim flags match the engine and settle without looping', () => {

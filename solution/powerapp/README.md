@@ -50,7 +50,8 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
 - `PLEX - Release Stale Claims` runs every 5 minutes. It releases `PendingAward`/`PendingAuth` claims not actioned within `LeaseMinutes`, and, from `HeartbeatStart` + `HeartbeatMinutes`, those of users idle for `HeartbeatMinutes`. Award returns are exempt.
 - "My claims" shades from blue through orange to red as the lease runs out.
 - Users with `IsPowerUser` = Yes get a **Settings** button that edits `PLEX_Config` (`scrConfig`). The check is in the app only, so restrict edit rights on the list if that matters.
-- Add `PLEX_Config` as a data source and refresh `PLEX_Users` and `PLEX_ClaimAssignments` in Studio. Turn on the release flow after importing the solution.
+- History rows carry `ActionTime`. `PLEX - Archive History` runs daily: once the list exceeds `HistoryMaxRows`, the oldest rows are saved as CSV in the `PLEX_Archive` library and then deleted (at most 2000 per run).
+- Add `PLEX_Config` as a data source and refresh `PLEX_Users` and `PLEX_ClaimAssignments` in Studio. Turn on the release and archive flows after importing the solution.
 
 ## Not done yet
 

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.9';
+const VERSION = '1.0.0.10';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -27,6 +27,7 @@ const sp = (method, uri, body, merge) => {
   const headers = { Accept: 'application/json;odata=nometadata' };
   if (body) headers['Content-Type'] = 'application/json;odata=nometadata';
   if (merge) Object.assign(headers, { 'IF-MATCH': '*', 'X-HTTP-Method': 'MERGE' });
+  if (method === 'DELETE') headers['IF-MATCH'] = '*';
   return connector('HttpRequest', {
     dataset: SITE,
     'parameters/method': method,
@@ -213,6 +214,7 @@ function transitionStatus() {
     ToStatus: `@${toStatus}`,
     Card: `@${card}`,
     ChangedBy: `@${email}`,
+    ActionTime: '@utcNow()',
   });
   const error = `if(empty(${c}), 'assignment not found', if(equals(${card}, 'ExcludeClaim'), if(empty(triggerBody()?['text_3']), 'excludeReason is required', ''), if(equals(${card}, 'MarkSensitive'), if(equals(${lvl}, 7), 'claim is already at sensitivity level 7', ''), if(and(equals(${card}, 'Authorize'), equals(${status}, 'PendingAuth'), equals(triggerBody()?['boolean'], null)), 'requiresConcurrence is required', if(empty(${to}), concat(${card}, ' is not allowed from ', ${status}), '')))))`;
   const ok = "empty(outputs('Error'))";
@@ -708,6 +710,7 @@ function releaseStaleClaims() {
             ToStatus: `@${c}?['PL_assignmentStatus']`,
             Card: 'released',
             ChangedBy: `@${c}?['UserId']`,
+            ActionTime: '@utcNow()',
           }),
           Add_history: history(),
         }),
@@ -716,7 +719,43 @@ function releaseStaleClaims() {
   };
 }
 
+// ---- ArchiveHistory ----
+// Past HistoryMaxRows, the oldest rows move to a CSV file, leaving about half in the list.
+function archiveHistory() {
+  const columns = ['Id', 'ClaimId', 'Title', 'FromStatus', 'ToStatus', 'Card', 'ChangedBy', 'ActionTime'];
+  const cell = (column) => `replace(string(coalesce(item()?['${column}'], ${column === 'ActionTime' ? "item()?['Created'], " : ''}'')), '"', '""')`;
+  const line = `concat('"', ${columns.map(cell).join(`, '","', `)}, '"')`;
+  const max = "outputs('Max_rows')";
+  const count = "length(body('Get_history')?['value'])";
+
+  return {
+    triggers: { Daily: { type: 'Recurrence', recurrence: { frequency: 'Day', interval: 1 } } },
+    actions: steps({
+      ...configActions(['HistoryMaxRows']),
+      // One read returns at most 5000 rows, so a higher limit would never be exceeded.
+      Max_rows: compose(`@min(int(${cfg('HistoryMaxRows', 4000)}), 4999)`),
+      Get_history: items('PLEX_StatusHistory', '$orderby=Id asc&$top=5000'),
+      // The batch is capped to stay within daily request limits.
+      Batch: compose(`@take(body('Get_history')?['value'], if(greater(${count}, ${max}), min(2000, sub(${count}, div(${max}, 2))), 0))`),
+      If_over: when("greater(length(outputs('Batch')), 0)", {
+        Lines: { type: 'Select', inputs: { from: "@outputs('Batch')", select: `@${line}` } },
+        Save_file: sp('POST', "@concat('_api/web/GetFolderByServerRelativeUrl(''/sites/PLEX/PLEX_Archive'')/Files/add(url=''StatusHistory_', formatDateTime(utcNow(), 'yyyyMMdd_HHmmss'), '.csv'',overwrite=false)')",
+          `@concat('${columns.join(',')}', decodeUriComponent('%0D%0A'), join(body('Lines'), decodeUriComponent('%0D%0A')))`),
+        // Runs only after the file is saved.
+        Each_archived: {
+          type: 'Foreach',
+          foreach: "@outputs('Batch')",
+          actions: steps({
+            Delete_row: sp('DELETE', "@concat('_api/web/lists/getbytitle(''PLEX_StatusHistory'')/items(', items('Each_archived')?['Id'], ')')"),
+          }),
+        },
+      }),
+    }),
+  };
+}
+
 export const FLOWS = [
+  { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a06', name: 'PLEX - Archive History', file: 'PLEXArchiveHistory', body: archiveHistory() },
   { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a05', name: 'PLEX - Release Stale Claims', file: 'PLEXReleaseStaleClaims', body: releaseStaleClaims() },
   { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a04', name: 'PLEX - Import Work Queue', file: 'PLEXImportWorkQueue', body: importWorkQueue() },
   { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a01', name: 'PLEX - Enrich Claim', file: 'PLEXEnrichClaim', body: enrichClaim() },
