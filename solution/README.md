@@ -37,7 +37,7 @@ No premium connectors. Use only standard ones (SharePoint, PowerApps (V2) trigge
 ## Deploy steps
 
 1. Run `.\sharepoint\Provision-PlexSite.Graph.ps1` against https://dvagov.sharepoint.com/sites/PLEX (done).
-2. Run `node flows/build.mjs`, then import `flows/dist/PLEXFlows_1_0_0_3.zip` with **Solutions > Import solution**, pick a SharePoint connection, and turn on the three flows. Build the app from the scaffold.
+2. Run `node flows/build.mjs`, then import `flows/dist/PLEXFlows_1_0_0_4.zip` with **Solutions > Import solution**, pick a SharePoint connection, and turn on the three flows. Build the app from the scaffold.
 3. Add users to `PLEX_Users` with `CanGap`, `CanAuth`, `IsALS`, `IsBWN`, `SensitiveLevel`, `IsSelfAuthorizer`, `IsAttyFeeAuthorizer`, `IsAccrued`, `EmployeeName` and `SupervisorName`.
 
 ## Open items

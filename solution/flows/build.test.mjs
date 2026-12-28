@@ -210,13 +210,18 @@ test('TransitionStatus routes, self-auth keeps, and MarkSensitive clears unquali
   assert.equal(go('A2', 'ReturnForAwardCorrection').bucket, 4);
   assert.equal(released.UserId, 'g@x.gov');
   assert.equal(released.PL_reworkCount, 1);
+  assert.equal(released.PL_AuthByTeam ?? null, null);
+  go('A2', 'CorrectionComplete');
+  released.PL_AuthOfRecord = 'g@x.gov';
+  assert.equal(go('A2', 'Authorize', { boolean: true }).newStatus, 'PendingConcur');
+  assert.equal(released.PL_AuthByTeam, 'T1');
   assert.equal(go('A1', 'MarkSensitive').success, true);
   assert.equal(kept.PL_Sensitive, '6');
   assert.equal(kept.UserId, null);
   assert.equal(kept.PL_AuthOfRecord, null);
   assert.equal(go('A1', 'ExcludeClaim', { text_3: 'dup' }).success, true);
   assert.equal(kept.PL_Excluded, true);
-  assert.equal(db.PLEX_StatusHistory.length, 4);
+  assert.equal(db.PLEX_StatusHistory.length, 6);
 });
 
 test('EnrichClaim stamps the GAP team when ingestion advances the claim', () => {

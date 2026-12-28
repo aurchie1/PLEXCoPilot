@@ -40,13 +40,13 @@
     {
       "id": "Record_owners",
       "condition": "card = GapComplete or Authorize",
-      "description": "GapComplete: if PL_GAPerOfRecord is empty set it to userEmail. PL_GappedByTeam is set to the GAPer of record's team only when the claim moves PendingAward to PendingAuth (this card or ingestion). Authorize: set PL_AuthOfRecord = userEmail and PL_AuthByTeam. PickNextClaim also sets the records on first assignment.",
+      "description": "GapComplete: if PL_GAPerOfRecord is empty set it to userEmail. PL_GappedByTeam is set to the GAPer of record's team only when the claim moves PendingAward to PendingAuth (this card or ingestion). Authorize: set PL_AuthOfRecord = userEmail. PL_AuthByTeam is set to the AUTHer of record's team only when the claim enters Closed, ContinuedAtAuth or PendingConcur. PickNextClaim also sets the records on first assignment.",
       "connector": "SharePoint - Update item"
     },
     {
       "id": "Keep_for_self_auth",
       "condition": "card = GapComplete and PL_SelfAuth",
-      "description": "If the PL_GAPerOfRecord user is IsSelfAuthorizer and qualified for the claim (SensitiveLevel, IsALS, IsBWN, IsAccrued; bucket 5 also needs IsAttyFeeAuthorizer), set PL_AuthOfRecord = PL_GAPerOfRecord and PL_AuthByTeam.",
+      "description": "If the PL_GAPerOfRecord user is IsSelfAuthorizer and qualified for the claim (SensitiveLevel, IsALS, IsBWN, IsAccrued; bucket 5 also needs IsAttyFeeAuthorizer), set PL_AuthOfRecord = PL_GAPerOfRecord.",
       "connector": "SharePoint - Update item"
     },
     {

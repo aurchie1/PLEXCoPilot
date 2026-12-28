@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.3';
+const VERSION = '1.0.0.4';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -109,8 +109,6 @@ function pickNextClaim() {
   const claim = "outputs('Claim')";
   const record = (field, forPhase, value) =>
     `@if(and(equals(${phase}, '${forPhase}'), empty(${claim}?['${field}'])), ${value},     ${claim}?['${field}'])`;
-  const team = (field, recordField, forPhase) =>
-    `@if(and(equals(${phase}, '${forPhase}'), empty(${claim}?['${recordField}'])), ${me}?['Team'], ${claim}?['${field}'])`;
   const found = `not(empty(${claim}))`;
   return {
     triggers: powerApps(
@@ -137,7 +135,6 @@ function pickNextClaim() {
           PL_AUTHAssigned: `@if(${gap}, ${claim}?['PL_AUTHAssigned'], triggerBody()?['text'])`,
           PL_GAPerOfRecord: record('PL_GAPerOfRecord', 'gap', "triggerBody()?['text']"),
           PL_AuthOfRecord: record('PL_AuthOfRecord', 'auth', "triggerBody()?['text']"),
-          PL_AuthByTeam: team('PL_AuthByTeam', 'PL_AuthOfRecord', 'auth'),
         }),
         Assign_claim: merge(`${claim}?['Id']`, "outputs('Fields')", "body('Fresh')?['odata.etag']"),
       }),
@@ -217,10 +214,10 @@ function transitionStatus() {
     Add_history: history(),
   };
   const move = {
-    Find_actor: findUser(email),
     Gaper: compose(`@if(${stamped}, ${email}, ${c}?['PL_GAPerOfRecord'])`),
     Find_gaper: findUser(gaper),
     Auther: compose(`@if(equals(${card}, 'Authorize'), ${email}, if(${keep}, ${gaper}, ${c}?['PL_AuthOfRecord']))`),
+    Find_auther: findUser(auther),
     Owner: compose(`@if(equals(${to}, 'PendingAward'), ${orNull(gaper)}, if(equals(${to}, 'AwardCorrection'), if(empty(${gaper}), ${orNull(auther)}, ${gaper}), if(equals(${to}, 'PendingAuth'), ${orNull(auther)}, ${c}?['UserId'])))`),
     Find_owner: findUser(owner),
     Fields: compose({
@@ -232,7 +229,8 @@ function transitionStatus() {
       PL_AuthOfRecord: `@${auther}`,
       // A claim only counts as gapped once it leaves PendingAward for PendingAuth.
       PL_GappedByTeam: `@if(and(equals(${card}, 'GapComplete'), empty(${c}?['PL_GappedByTeam'])), ${userOf('Find_gaper')}?['Team'], ${c}?['PL_GappedByTeam'])`,
-      PL_AuthByTeam: `@if(equals(${card}, 'Authorize'), ${userOf('Find_actor')}?['Team'], if(${keep}, ${userOf('Find_gaper')}?['Team'], ${c}?['PL_AuthByTeam']))`,
+      // The AUTH team only counts once authorization work is done.
+      PL_AuthByTeam: `@if(or(equals(${to}, 'Closed'), equals(${to}, 'ContinuedAtAuth'), equals(${to}, 'PendingConcur')), ${userOf('Find_auther')}?['Team'], ${c}?['PL_AuthByTeam'])`,
       UserId: `@${owner}`,
       AssignedTo: `@if(empty(${owner}), null, coalesce(${userOf('Find_owner')}?['Title'], ${c}?['AssignedTo']))`,
       PL_Bucket: `@${bucketExpr(c, to)}`,
