@@ -72,6 +72,16 @@ Screens:
             Width: =260
             X: =300
             Y: =100
+      - btnOpenImport:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =50
+            OnSelect: =Navigate(scrImport)
+            Text: ="Import work queue"
+            Visible: =gMe.CanImport = true
+            Width: =220
+            X: =580
+            Y: =100
       - lblMine:
           Control: Label@2.5.1
           Properties:
