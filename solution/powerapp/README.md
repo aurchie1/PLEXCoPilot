@@ -1,48 +1,35 @@
-# PLEX canvas app scaffold
+# PLEX canvas app
 
-Data sources: `PLEX_ClaimAssignments`, `PLEX_Claims`, `PLEX_Users`. Flows: `PickNextClaim`, `TransitionStatus`.
+Ready-to-paste screens: `scrHome.pa.yaml`, `scrClaim.pa.yaml`, `scrExclude.pa.yaml`. They use the standard SharePoint connector and the three imported flows only.
 
-## Screens
-1. **scrHome**: queue counts per bucket, "Get next claim (GAP)" and "Get next claim (AUTH)" buttons, and a "My claims" gallery (`Filter(PLEX_ClaimAssignments, UserId = gUser.Email)`) so auto-returned claims are visible.
-2. **scrClaim**: claim detail, bucket badge, rework count, action buttons for the cards in `TransitionStatus`, including "GAP complete".
-3. **scrExclude**: reason entry that calls `TransitionStatus` with `ExcludeClaim`.
+## Build it (about 10 minutes)
 
-## Power Fx
+1. **Create the app.** In https://make.gov.powerapps.us choose **Create > Blank app > Blank canvas app**, name it `PLEX`, format **Tablet**.
+2. **Add data.** **Data > Add data > SharePoint**, site `https://dvagov.sharepoint.com/sites/PLEX`, then tick `PLEX_ClaimAssignments`, `PLEX_Claims` and `PLEX_Users`.
+3. **Add flows.** **Power Automate** pane > **Add flow**, add `PLEX - Pick Next Claim` and `PLEX - Transition Status`. Studio names them `PickNextClaim` and `TransitionStatus`. If the names differ, rename them in the formulas.
+4. **Add screens.** Insert two more screens and name them `scrClaim` and `scrExclude`; rename Screen1 to `scrHome`. Copy the full contents of the matching `.pa.yaml` file, select the screen in the tree view and press Ctrl+V.
+5. **App.OnStart.** Set this on **App**, then run **OnStart** once:
 
-App.OnStart:
 ```
 Set(gUser, User());
-Set(gRoles, LookUp(PLEX_Users, UserEmail = User().Email));
+Set(gMe, LookUp(PLEX_Users, Lower(UserEmail) = Lower(User().Email)));
 ```
 
-Bucket counts on scrHome:
-```
-ClearCollect(colBuckets,
-  AddColumns(GroupBy(Filter(PLEX_ClaimAssignments, Not(PL_Excluded) && IsBlank(UserId)), "PL_Bucket", "rows"),
-    "Cnt", CountRows(rows)));
-```
+6. **scrClaim variables.** Add `UpdateContext({showConcur: false, showSensitive: false})` to the start of `scrClaim.OnVisible`.
+7. **Test.** Add yourself to `PLEX_Users` (`CanGap`, `CanAuth` set), load some claims, press **Get next claim (GAP)**.
 
-Get next claim:
-```
-Set(gPick, PickNextClaim.Run(gUser.Email, gUser.FullName, "gap"));
-If(gPick.found, Navigate(scrClaim), Notify("No claims available", NotificationType.Information));
-```
+If pasting a whole screen fails, paste the controls one at a time. The property values are what matter.
 
-"GAP complete" button on scrClaim (`gAssignmentId` is the selected claim's assignment id; match the argument order to the flow trigger):
-```
-Set(gResult, TransitionStatus.Run(gAssignmentId, "GapComplete", gUser.Email));
-If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error));
-```
-Set `Visible` to `ThisItem.PL_assignmentStatus.Value = "PendingAward"`.
+## How it calls the flows
 
-"Mark sensitive" button on scrClaim (raises 0 to 6, then 6 to 7). Confirm first: the user can lose the claim.
-```
-Set(gResult, TransitionStatus.Run(gAssignmentId, "MarkSensitive", gUser.Email));
-If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error));
-```
-
-Optional `TransitionStatus` inputs go in a record: `TransitionStatus.Run(id, "Authorize", gUser.Email, {boolean: true})` and `TransitionStatus.Run(id, "ExcludeClaim", gUser.Email, {text_3: txtReason.Text})`. Power Apps may show the flow names with prefixes such as `'PLEX-PickNextClaim'`; use the names it offers.
+- `PickNextClaim.Run(email, displayName, "gap" | "auth")` returns `found`, `claimId`, `assignmentId`, `bucket`, `bucketLabel`.
+- `TransitionStatus.Run(assignmentId, card, email, requiresConcurrence, excludeReason)` returns `success`, `message`, `newStatus`, `bucket`. Always pass all five values: `false` and `""` when a card doesn't use them.
+- Cards: `GapComplete`, `ReturnToRVSR`, `CorrectionComplete`, `ReturnForAwardCorrection`, `Authorize`, `ConcurApproved`, `ConcurDenied`, `ContinueAtAuth`, `ExcludeClaim`, `MarkSensitive`.
 
 Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other.
 
-The app is not generated as a `.msapp`. Build it in Power Apps Studio from this scaffold, or unpack a created app with `pac canvas unpack`.
+## Not done yet
+
+- No `.msapp`: `pac` isn't installed here and the format can't be hand-written safely.
+- `scrClaim` shows only status, dates, EP, flash and special issues. Add labels for more.
+- Share the app and the SharePoint site with your users. They need edit access to the lists because the flows run as the invoker.

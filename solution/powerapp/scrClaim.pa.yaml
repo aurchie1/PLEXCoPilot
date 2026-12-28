@@ -1,0 +1,218 @@
+- scrClaim As screen:
+    Fill: =RGBA(245, 247, 250, 1)
+    OnVisible: |-
+      =Set(gClaim, LookUp(PLEX_ClaimAssignments, Title = gAssignmentId));
+      Set(gClaimInfo, LookUp(PLEX_Claims, Title = gClaim.ClaimId));
+      Set(gStatus, gClaim.PL_assignmentStatus.Value)
+
+    - lblClaim As label:
+        Text: ="Claim " & gClaim.ClaimId
+        FontWeight: =FontWeight.Bold
+        Size: =22
+        X: =20
+        Y: =10
+        Width: =Parent.Width - 40
+        Height: =45
+
+    - lblDetail As label:
+        Text: |-
+          ="Bucket " & gClaim.PL_Bucket & "   Status: " & gStatus & "   Rework count: " & Coalesce(gClaim.PL_reworkCount, 0) & Char(10) &
+          "Days pending: " & gClaimInfo.DaysPending & "   Date of claim: " & Text(gClaimInfo.DateOfClaim, "yyyy-mm-dd") & "   EP: " & gClaimInfo.EPCode & Char(10) &
+          "Flash: " & gClaimInfo.VeteranFlash & Char(10) &
+          "Special issues: " & gClaimInfo.SpecialIssues & Char(10) &
+          "Sensitivity: " & Coalesce(gClaim.PL_Sensitive.Value, "0")
+        X: =20
+        Y: =60
+        Width: =Parent.Width - 40
+        Height: =150
+
+    - btnGapComplete As button:
+        Text: ="GAP complete"
+        Visible: =gStatus = "PendingAward"
+        OnSelect: |-
+          =Set(gResult, TransitionStatus.Run(gAssignmentId, "GapComplete", gUser.Email, false, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =20
+        Y: =230
+        Width: =180
+        Height: =45
+
+    - btnAuthorize As button:
+        Text: ="Authorize"
+        Visible: =gStatus = "PendingAuth"
+        OnSelect: =Set(gCard, "Authorize"); Set(gConcur, false); UpdateContext({showConcur: true})
+        X: =20
+        Y: =230
+        Width: =180
+        Height: =45
+
+    - btnConcurApprove As button:
+        Text: ="Concurrence approved"
+        Visible: =gStatus = "PendingConcur"
+        OnSelect: |-
+          =Set(gResult, TransitionStatus.Run(gAssignmentId, "ConcurApproved", gUser.Email, false, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =20
+        Y: =230
+        Width: =220
+        Height: =45
+
+    - btnConcurDeny As button:
+        Text: ="Concurrence denied"
+        Visible: =gStatus = "PendingConcur"
+        OnSelect: |-
+          =Set(gResult, TransitionStatus.Run(gAssignmentId, "ConcurDenied", gUser.Email, false, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =260
+        Y: =230
+        Width: =220
+        Height: =45
+
+    - btnCorrectionDone As button:
+        Text: ="Correction complete"
+        Visible: =gStatus in ["RVSRCorrection", "AwardCorrection"]
+        OnSelect: |-
+          =Set(gResult, TransitionStatus.Run(gAssignmentId, "CorrectionComplete", gUser.Email, false, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =20
+        Y: =230
+        Width: =220
+        Height: =45
+
+    - btnReturnRvsr As button:
+        Text: ="Return to RVSR"
+        Visible: =gStatus in ["PendingAward", "PendingAuth", "PendingConcur"]
+        OnSelect: |-
+          =Set(gResult, TransitionStatus.Run(gAssignmentId, "ReturnToRVSR", gUser.Email, false, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =20
+        Y: =290
+        Width: =200
+        Height: =45
+
+    - btnReturnAward As button:
+        Text: ="Return for award correction"
+        Visible: =gStatus in ["PendingAuth", "PendingConcur"]
+        OnSelect: |-
+          =Set(gResult, TransitionStatus.Run(gAssignmentId, "ReturnForAwardCorrection", gUser.Email, false, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =240
+        Y: =290
+        Width: =260
+        Height: =45
+
+    - btnContinue As button:
+        Text: ="Continue at authorization"
+        Visible: =gStatus = "PendingAuth"
+        OnSelect: |-
+          =Set(gResult, TransitionStatus.Run(gAssignmentId, "ContinueAtAuth", gUser.Email, false, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =520
+        Y: =290
+        Width: =240
+        Height: =45
+
+    - btnSensitive As button:
+        Text: ="Mark sensitive"
+        Visible: =Value(Coalesce(gClaim.PL_Sensitive.Value, "0")) < 7
+        OnSelect: =UpdateContext({showSensitive: true})
+        X: =20
+        Y: =350
+        Width: =180
+        Height: =45
+
+    - btnExclude As button:
+        Text: ="Exclude claim"
+        OnSelect: =Navigate(scrExclude)
+        X: =220
+        Y: =350
+        Width: =180
+        Height: =45
+
+    - btnBack As button:
+        Text: ="Back"
+        OnSelect: =Navigate(scrHome)
+        X: =20
+        Y: =Parent.Height - 70
+        Width: =120
+        Height: =40
+
+    - recDim As rectangle:
+        Visible: =showConcur || showSensitive
+        Fill: =RGBA(0, 0, 0, 0.5)
+        X: =0
+        Y: =0
+        Width: =Parent.Width
+        Height: =Parent.Height
+
+    - lblConcurQ As label:
+        Visible: =showConcur
+        Text: ="Does this claim require concurrence?"
+        Fill: =Color.White
+        X: =60
+        Y: =160
+        Width: =Parent.Width - 120
+        Height: =50
+
+    - btnConcurYes As button:
+        Visible: =showConcur
+        Text: ="Yes, requires concurrence"
+        OnSelect: |-
+          =UpdateContext({showConcur: false});
+          Set(gResult, TransitionStatus.Run(gAssignmentId, "Authorize", gUser.Email, true, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =60
+        Y: =220
+        Width: =240
+        Height: =45
+
+    - btnConcurNo As button:
+        Visible: =showConcur
+        Text: ="No, authorize and close"
+        OnSelect: |-
+          =UpdateContext({showConcur: false});
+          Set(gResult, TransitionStatus.Run(gAssignmentId, "Authorize", gUser.Email, false, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =320
+        Y: =220
+        Width: =240
+        Height: =45
+
+    - btnConcurCancel As button:
+        Visible: =showConcur
+        Text: ="Cancel"
+        OnSelect: =UpdateContext({showConcur: false})
+        X: =60
+        Y: =280
+        Width: =120
+        Height: =40
+
+    - lblSensitiveQ As label:
+        Visible: =showSensitive
+        Text: ="Raise sensitivity to " & If(Value(Coalesce(gClaim.PL_Sensitive.Value, "0")) = 0, "6", "7") & "? Anyone below that level, possibly you, loses this claim."
+        Fill: =Color.White
+        X: =60
+        Y: =160
+        Width: =Parent.Width - 120
+        Height: =70
+
+    - btnSensitiveYes As button:
+        Visible: =showSensitive
+        Text: ="Mark sensitive"
+        OnSelect: |-
+          =UpdateContext({showSensitive: false});
+          Set(gResult, TransitionStatus.Run(gAssignmentId, "MarkSensitive", gUser.Email, false, ""));
+          If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =60
+        Y: =240
+        Width: =200
+        Height: =45
+
+    - btnSensitiveNo As button:
+        Visible: =showSensitive
+        Text: ="Cancel"
+        OnSelect: =UpdateContext({showSensitive: false})
+        X: =280
+        Y: =240
+        Width: =120
+        Height: =45

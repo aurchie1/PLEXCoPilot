@@ -1,0 +1,38 @@
+- scrExclude As screen:
+    Fill: =RGBA(245, 247, 250, 1)
+
+    - lblExclude As label:
+        Text: ="Exclude claim " & gClaim.ClaimId & " from the queue"
+        FontWeight: =FontWeight.Bold
+        Size: =20
+        X: =20
+        Y: =10
+        Width: =Parent.Width - 40
+        Height: =45
+
+    - txtReason As text:
+        HintText: ="Reason (required)"
+        Mode: =TextMode.MultiLine
+        X: =20
+        Y: =70
+        Width: =Parent.Width - 40
+        Height: =140
+
+    - btnExcludeGo As button:
+        Text: ="Exclude"
+        DisplayMode: =If(IsBlank(Trim(txtReason.Text)), DisplayMode.Disabled, DisplayMode.Edit)
+        OnSelect: |-
+          =Set(gResult, TransitionStatus.Run(gAssignmentId, "ExcludeClaim", gUser.Email, false, Trim(txtReason.Text)));
+          If(gResult.success, Reset(txtReason); Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+        X: =20
+        Y: =230
+        Width: =160
+        Height: =45
+
+    - btnExcludeBack As button:
+        Text: ="Cancel"
+        OnSelect: =Navigate(scrClaim)
+        X: =200
+        Y: =230
+        Width: =160
+        Height: =45
