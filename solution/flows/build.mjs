@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.4';
+const VERSION = '1.0.0.5';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -396,7 +396,198 @@ function enrichClaim() {
   };
 }
 
+// ---- ImportWorkQueue ----
+const CLAIM_COLUMNS = {
+  DateOfClaim: ['Date of Claim', 'date'],
+  ClaimLevelStatus: ['Claim Level Status'],
+  Contentions: ['Contentions', 'number'],
+  DaysPending: ['Days Pending', 'number'],
+  EPCode: ['EP Code'],
+  EPClaimLabel: ['EP Claim Label'],
+  LifecyclePhase: ['Lifecycle Phase'],
+  WorkType: ['Work Type'],
+  SpecialMission: ['Special Mission'],
+  SpecialIssues: ['Special Issues'],
+  VeteranFlash: ['Veteran Flash'],
+  RegionalOffice: ['Regional Office'],
+  VeteranName: ['Veteran Name'],
+  TerminalDigit: ['Terminal Digit'],
+  PowerOfAttorney: ['Power of Attorney'],
+  SelfAuthEligible: ['Self Auth Eligible'],
+};
+const QUEUE_COLUMNS = {
+  Team: ['Team'],
+  WorkflowPosition: ['Workflow Position'],
+  DaysAssignedToRO: ['Days Assigned to RO', 'number'],
+};
+const QUEUE_FIELDS = [...Object.keys(QUEUE_COLUMNS), 'DateOfClaim', 'DaysPending'];
+const REQUIRED_COLUMNS = ['Claim ID', 'Date of Claim', 'Days Pending', 'Lifecycle Phase', 'Days Assigned to RO'];
+
+function importWorkQueue() {
+  const CR = "decodeUriComponent('%0D')";
+  const LF = "decodeUriComponent('%0A')";
+  const TAB = "decodeUriComponent('%09')";
+  const ROW = "decodeUriComponent('%1E')";
+  const itemId = "triggerOutputs()?['body/ID']";
+  const list = (table, extra) => ({ ...connector('GetItems', { dataset: SITE, table, ...extra }), runtimeConfiguration: { paginationPolicy: { minimumItemCount: 100000 } } });
+  const attachment = (operationId, extra) => connector(operationId, { dataset: SITE, table: 'PLEX_Imports', itemId: `@${itemId}`, ...extra });
+  const setImport = (status, result) =>
+    sp('POST', `@concat('_api/web/lists/getbytitle(''PLEX_Imports'')/items(', ${itemId}, ')')`,
+      `@string(json(concat('{"ImportStatus":"${status}","Result":"', ${result}, '"}')))`, true);
+  const create = (name, bodyExpr) => sp('POST', `_api/web/lists/getbytitle('${name}')/items`, `@string(${bodyExpr})`);
+  const update = (name, idExpr, bodyExpr) =>
+    sp('POST', `@concat('_api/web/lists/getbytitle(''${name}'')/items(', ${idExpr}, ')')`, `@string(${bodyExpr})`, true);
+  const select = (from, map) => ({ type: 'Select', inputs: { from: `@${from}`, select: map } });
+
+  const columns = { ...CLAIM_COLUMNS, ...QUEUE_COLUMNS };
+  const names = ['Claim ID', ...Object.values(columns).map(([n]) => n)];
+  // Position of a column: the number of separators before it in the header line. -1 when absent.
+  const position = (name) =>
+    `if(contains(outputs('Header'), concat(${TAB}, '${name}', ${TAB})), sub(length(split(first(split(outputs('Header'), concat(${TAB}, '${name}', ${TAB}))), ${TAB})), 1), -1)`;
+  // Absent optional columns point at the empty cell appended to every row.
+  const cell = (name) => `trim(split(concat(item(), ${TAB}), ${TAB})[if(equals(outputs('Positions')?['${name}'], -1), length(split(item(), ${TAB})), outputs('Positions')?['${name}'])])`;
+  const value = ([name, type]) => {
+    const v = cell(name);
+    if (type === 'number') return `@if(empty(${v}), null, int(concat('0', ${v})))`;
+    if (type === 'date') {
+      const part = (n) => `split(concat(${v}, '//'), '/')[${n}]`;
+      // Noon UTC keeps the same calendar date in every US time zone.
+      return `@if(empty(${v}), null, concat(${part(2)}, '-', ${part(0)}, '-', ${part(1)}, 'T12:00:00Z'))`;
+    }
+    return `@if(empty(${v}), null, ${v})`;
+  };
+
+  const row = "items('Each_claim')";
+  const old = "outputs('Old')";
+  const asg = "outputs('Asg')";
+  const signature = (source, fields) =>
+    `concat(${fields.map((f) => {
+      if (f === 'DateOfClaim') return `first(split(coalesce(${source}?['${f}'], ''), 'T'))`;
+      if (CLAIM_COLUMNS[f]?.[1] === 'number' || QUEUE_COLUMNS[f]?.[1] === 'number') return `string(int(coalesce(${source}?['${f}'], -1)))`;
+      return `trim(replace(coalesce(${source}?['${f}'], ''), ${CR}, ''))`;
+    }).join(", '|', ")})`;
+  const workable = (x) => `or(equals(${x}?['LifecyclePhase'], 'Awaiting Award'), equals(${x}?['LifecyclePhase'], 'Awaiting Authorization'))`;
+  const listed = (keys, id) => `contains(outputs('${keys}'), concat(${TAB}, ${id}, ${TAB}))`;
+  const keyList = (name) => compose(`@concat(${TAB}, join(body('${name}'), ${TAB}), ${TAB})`);
+
+  const phaseChanged = `and(not(empty(${old})), not(equals(coalesce(${old}?['LifecyclePhase'], ''), coalesce(${row}?['LifecyclePhase'], ''))))`;
+  const status = `coalesce(${asg}?['PL_assignmentStatus']?['Value'], '')`;
+  const reentry = `and(or(equals(${status}, 'Closed'), equals(${status}, 'ContinuedAtAuth')), ${phaseChanged})`;
+  const included = `not(equals(${asg}?['PL_Excluded'], true))`;
+  const claimChanged = `or(empty(${old}), not(equals(${signature(old, Object.keys(CLAIM_COLUMNS))}, ${signature(row, Object.keys(CLAIM_COLUMNS))})))`;
+  const queueChanged = `not(equals(${signature(asg, QUEUE_FIELDS)}, ${signature(row, QUEUE_FIELDS)}))`;
+  const fieldsOf = (keys) => Object.fromEntries(keys.map((f) => [f, `@${row}?['${f}']`]));
+
+  const perClaim = {
+    Find_claim: where("body('Get_claims')?['value']", `equals(item()?['Title'], ${row}?['Title'])`),
+    Find_assignment: where("body('Get_assignments')?['value']", `equals(item()?['ClaimId'], ${row}?['Title'])`),
+    Old: compose("@first(body('Find_claim'))"),
+    Asg: compose("@first(body('Find_assignment'))"),
+    Claim_fields: compose(fieldsOf(['Title', ...Object.keys(CLAIM_COLUMNS)])),
+    Queue_fields: compose(fieldsOf(QUEUE_FIELDS)),
+    // Claims are written first so Enrich reads current data when the assignment change triggers it.
+    If_new_claim: when(`and(${included}, empty(${old}))`, {
+      Add_claim: create('PLEX_Claims', "outputs('Claim_fields')"),
+    }),
+    If_changed_claim: when(`and(${included}, not(empty(${old})), ${claimChanged})`, {
+      Update_claim: update('PLEX_Claims', `${old}?['ID']`, "outputs('Claim_fields')"),
+    }),
+    If_new_assignment: when(`and(empty(${asg}), ${workable(row)})`, {
+      New_assignment: compose(`@union(outputs('Queue_fields'), json(concat('{"Title":"A-', ${row}?['Title'], '","ClaimId":"', ${row}?['Title'], '"}')))`),
+      Add_assignment: create('PLEX_ClaimAssignments', "outputs('New_assignment')"),
+    }),
+    If_changed_assignment: when(`and(not(empty(${asg})), ${included}, or(${claimChanged}, ${queueChanged}))`, {
+      Reset: compose({
+        PL_assignmentStatus: null, PL_currentStatusTime: null, PL_reworkIndicated: null, PL_reworkCount: null,
+        PL_Excluded: false, PL_ExcludedReason: null, PL_GAPAssigned: null, PL_AUTHAssigned: null,
+        PL_GAPerOfRecord: null, PL_GappedByTeam: null, PL_AuthOfRecord: null, PL_AuthByTeam: null,
+        PL_Bucket: null, UserId: null, AssignedTo: null,
+      }),
+      Assignment_fields: compose(`@union(outputs('Queue_fields'), if(${reentry}, outputs('Reset'), json('{}')))`),
+      Update_assignment: update('PLEX_ClaimAssignments', `${asg}?['ID']`, "outputs('Assignment_fields')"),
+      If_reentry: when(reentry, {
+        History: compose({
+          Title: `@${asg}?['Title']`,
+          ClaimId: `@${row}?['Title']`,
+          FromStatus: `@${status}`,
+          ToStatus: '',
+          Card: 'reentry',
+          ChangedBy: 'PLEX - Import Work Queue',
+        }),
+        Add_history: history(),
+      }),
+    }),
+  };
+
+  const work = {
+    Get_attachments: attachment('GetItemAttachments'),
+    Csv_files: where("body('Get_attachments')", "endsWith(toLower(item()?['DisplayName']), '.csv')"),
+    Get_content: attachment('GetAttachmentContent', { attachmentId: "@first(body('Csv_files'))?['Id']" }),
+    // ="..." is the export's Excel-safe wrapper.
+    Text: compose(`@replace(replace(replace(base64ToString(body('Get_content')?['$content']), decodeUriComponent('%EF%BB%BF'), ''), ${CR}, ''), '="', '"')`),
+    // Splitting on quotes leaves unquoted text in the even segments, so only those commas and line breaks separate.
+    Parts: compose("@split(outputs('Text'), '\"')"),
+    Segments: select("range(0, length(outputs('Parts')))",
+      `@if(equals(mod(item(), 2), 0), replace(replace(outputs('Parts')[item()], ',', ${TAB}), ${LF}, ${ROW}), replace(replace(outputs('Parts')[item()], ${LF}, ' '), ${TAB}, ' '))`),
+    Lines: compose(`@split(join(body('Segments'), ''), ${ROW})`),
+    Header: compose(`@concat(${TAB}, first(outputs('Lines')), ${TAB})`),
+    Positions: compose(Object.fromEntries(names.map((n) => [n, `@${position(n)}`]))),
+    Missing_columns: where(`json('${JSON.stringify(REQUIRED_COLUMNS)}')`, "equals(outputs('Positions')?[item()], -1)"),
+    If_missing_columns: when("greater(length(body('Missing_columns')), 0)", {
+      Set_missing: setImport('Failed', "'The file is missing columns: ', join(body('Missing_columns'), ', ')"),
+      Stop: { type: 'Terminate', inputs: { runStatus: 'Cancelled' } },
+    }),
+    Data_lines: where("skip(outputs('Lines'), 1)",
+      `and(equals(length(split(item(), ${TAB})), length(split(first(outputs('Lines')), ${TAB}))), not(empty(${cell('Claim ID')})))`),
+    Rows: select("body('Data_lines')", {
+      Title: `@${cell('Claim ID')}`,
+      ...Object.fromEntries(Object.entries(columns).map(([f, column]) => [f, value(column)])),
+    }),
+    Get_claims: list('PLEX_Claims'),
+    Get_assignments: list('PLEX_ClaimAssignments'),
+    Claim_titles: select("body('Get_claims')?['value']", "@item()?['Title']"),
+    Claim_keys: keyList('Claim_titles'),
+    Queued_ids: select("body('Get_assignments')?['value']", "@item()?['ClaimId']"),
+    Queued_keys: keyList('Queued_ids'),
+    New_claims: where("body('Rows')", `not(${listed('Claim_keys', "item()?['Title']")})`),
+    New_queue: where("body('Rows')", `and(${workable('item()')}, not(${listed('Queued_keys', "item()?['Title']")}))`),
+    Each_claim: {
+      type: 'Foreach',
+      foreach: "@body('Rows')",
+      actions: steps(perClaim),
+      runtimeConfiguration: { concurrency: { repetitions: 10 } },
+    },
+    Set_done: setImport('Done', "string(length(body('Rows'))), ' claims in file. New: ', string(length(body('New_claims'))), '. Added to queue: ', string(length(body('New_queue'))), '.'"),
+  };
+
+  const actions = steps({
+    Get_users: items('PLEX_Users', '$top=5000'),
+    Find_importer: findUser("triggerOutputs()?['body/Author/Email']"),
+    If_not_allowed: when("not(equals(first(body('Find_importer'))?['CanImport'], true))", {
+      Set_rejected: setImport('Rejected', "'You do not have import permission (CanImport in PLEX_Users).'"),
+      Reject: { type: 'Terminate', inputs: { runStatus: 'Cancelled' } },
+    }),
+    Set_running: setImport('Running', "''"),
+    Import: { type: 'Scope', actions: steps(work) },
+    Set_failed: setImport('Failed', "'Import stopped part way. Check the flow run history, then import the file again.'"),
+  });
+  actions.Set_failed.runAfter = { Import: ['Failed', 'TimedOut'] };
+
+  return {
+    triggers: {
+      When_an_item_is_created_or_modified: {
+        ...connector('GetOnUpdatedItems', { dataset: SITE, table: 'PLEX_Imports' }),
+        recurrence: { frequency: 'Minute', interval: 1 },
+        splitOn: "@triggerOutputs()?['body/value']",
+        conditions: [{ expression: "@equals(triggerOutputs()?['body/ImportStatus'], 'Ready')" }],
+      },
+    },
+    actions,
+  };
+}
+
 export const FLOWS = [
+  { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a04', name: 'PLEX - Import Work Queue', file: 'PLEXImportWorkQueue', body: importWorkQueue() },
   { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a01', name: 'PLEX - Enrich Claim', file: 'PLEXEnrichClaim', body: enrichClaim() },
   { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a02', name: 'PLEX - Pick Next Claim', file: 'PLEXPickNextClaim', body: pickNextClaim() },
   { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a03', name: 'PLEX - Transition Status', file: 'PLEXTransitionStatus', body: transitionStatus() },

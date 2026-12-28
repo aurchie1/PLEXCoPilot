@@ -24,7 +24,7 @@ Screens:
           Properties:
             Height: =150
             Text: |-
-              ="Bucket " & gClaim.PL_Bucket & "   Status: " & gStatus & "   Rework count: " & Coalesce(gClaim.PL_reworkCount, 0) & Char(10) &
+              ="Bucket " & gClaim.PL_Bucket & " - " & LookUp(colBucketKey, Id = gClaim.PL_Bucket).Name & "   Status: " & gStatus & "   Rework count: " & Coalesce(gClaim.PL_reworkCount, 0) & Char(10) &
               "Days pending: " & gClaimInfo.DaysPending & "   Date of claim: " & Text(gClaimInfo.DateOfClaim, "yyyy-mm-dd") & "   EP: " & gClaimInfo.EPCode & Char(10) &
               "Flash: " & gClaimInfo.VeteranFlash & Char(10) &
               "Special issues: " & gClaimInfo.SpecialIssues & Char(10) &

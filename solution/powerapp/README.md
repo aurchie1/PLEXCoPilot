@@ -27,7 +27,22 @@ Flow inputs are optional, so they are passed as a record.
 - `'PLEX-TransitionStatus'.Run({text: assignmentId, text_1: card, text_2: email, boolean: requiresConcurrence, text_3: excludeReason})` returns `success`, `message`, `newStatus`, `bucket`.
 - Cards: `GapComplete`, `ReturnToRVSR`, `CorrectionComplete`, `ReturnForAwardCorrection`, `Authorize`, `ConcurApproved`, `ConcurDenied`, `ContinueAtAuth`, `ExcludeClaim`, `MarkSensitive`.
 
-Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other.
+Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other. The app holds them in `colBucketKey` (set in `scrHome` OnVisible).
+
+## Import from the app
+
+Flow `PLEX - Import Work Queue` loads a CSV export attached to a `PLEX_Imports` item.
+
+1. Run `..\sharepoint\Provision-PlexSite.Graph.ps1` (adds `PLEX_Imports` and `PLEX_Users.CanImport`), then set `CanImport` = Yes for importers.
+2. Import the flows solution and turn the new flow on.
+3. In Studio, refresh `PLEX_Users`, add `PLEX_Imports`, and on a new screen `scrImport` insert an **Edit form** bound to it showing only `Title` and `Attachments`.
+
+The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it only after the form has saved the attachment. It writes the outcome to `ImportStatus` and `Result`.
+
+- Every claim is added or updated in `PLEX_Claims`; only Awaiting Award/Authorization claims get new queue rows.
+- Claims missing from a file are left open.
+- Excluded claims are skipped. A Closed or Continued claim whose Lifecycle Phase changed is reset and unassigned.
+- One import of about 220 claims uses a few thousand actions; check your daily Power Platform request limit before importing repeatedly.
 
 ## Not done yet
 

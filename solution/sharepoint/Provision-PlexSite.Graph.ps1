@@ -141,6 +141,12 @@ Ensure-Field $l IsSelfAuthorizer Boolean
 Ensure-Field $l IsAccrued Boolean
 Ensure-Field $l EmployeeName Text
 Ensure-Field $l SupervisorName Text
+Ensure-Field $l CanImport Boolean
+
+# ---- PLEX_Imports (one row per upload; the CSV is its attachment) -------------------
+$l = 'PLEX_Imports'; Ensure-List $l
+Ensure-Field $l ImportStatus Text
+Ensure-Field $l Result Note
 
 # ---- PLEX_Config (tunable rule values) ----------------------------------------------
 $l = 'PLEX_Config'; Ensure-List $l

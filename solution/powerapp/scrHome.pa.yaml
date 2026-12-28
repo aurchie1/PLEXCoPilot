@@ -6,6 +6,13 @@ Screens:
         =Set(gUser, User());
         Set(gMe, LookUp(PLEX_Users, UserEmail = gUser.Email));
         Refresh(PLEX_ClaimAssignments);
+        ClearCollect(colBucketKey,
+          {Id: 1, Name: "ALS, Purple Heart, Terminal, Homeless"},
+          {Id: 2, Name: "Backlog over 125 days"},
+          {Id: 3, Name: "Blue Water Navy"},
+          {Id: 4, Name: "Award return"},
+          {Id: 5, Name: "Attorney fee"},
+          {Id: 6, Name: "All other claims"});
         ClearCollect(colBuckets,
           AddColumns(
             GroupBy(Filter(PLEX_ClaimAssignments, PL_Excluded <> true, IsBlank(UserId)), PL_Bucket, rows),
@@ -78,7 +85,7 @@ Screens:
           Control: Gallery@2.15.0
           Variant: Vertical
           Properties:
-            Height: =Parent.Height - 330
+            Height: =Parent.Height - 440
             Items: =Sort(Sort(colMine, DaysAssignedToRO, SortOrder.Descending), PL_Bucket, SortOrder.Ascending)
             TemplateSize: =60
             Width: =Parent.Width - 40
@@ -91,19 +98,20 @@ Screens:
                   Height: =44
                   OnSelect: =Set(gAssignmentId, ThisItem.Title); Navigate(scrClaim)
                   Text: |-
-                    =ThisItem.ClaimId & "   bucket " & ThisItem.PL_Bucket & "   " & ThisItem.PL_assignmentStatus.Value
+                    =ThisItem.ClaimId & "   " & LookUp(colBucketKey, Id = ThisItem.PL_Bucket).Name & "   " & ThisItem.PL_assignmentStatus.Value
                   Width: =Parent.TemplateWidth - 20
                   X: =10
                   Y: =8
       - lblOpen:
           Control: Label@2.5.1
           Properties:
-            Height: =40
+            Height: =150
             Text: |-
-              ="Unassigned by bucket: " & Concat(Sort(colBuckets, PL_Bucket), "#" & PL_Bucket & "=" & Cnt, "  ")
+              ="Unassigned claims by bucket" & Char(10) &
+              Concat(colBucketKey As k, k.Id & "  " & k.Name & ": " & Coalesce(LookUp(colBuckets, PL_Bucket = k.Id).Cnt, 0), Char(10))
             Width: =Parent.Width - 40
             X: =20
-            Y: =Parent.Height - 120
+            Y: =Parent.Height - 230
       - btnRefresh:
           Control: Classic/Button@2.2.0
           Properties:

@@ -43,8 +43,8 @@ function evaluate(source, ctx) {
     for (;;) {
       const key = /^\??\['([^']*)'\]/.exec(source.slice(i));
       if (key) { i += key[0].length; v = v?.[key[1]] ?? null; continue; }
-      if (source.startsWith('?[', i)) {
-        i += 2;
+      if (source.startsWith('?[', i) || source[i] === '[') {
+        i += source[i] === '?' ? 2 : 1;
         const k = value();
         assert.equal(source[i++], ']', source);
         v = v?.[k] ?? null;
@@ -79,6 +79,16 @@ const FN = {
   add: (a, b) => a + b,
   string: (x) => (typeof x === 'object' ? JSON.stringify(x) : String(x)),
   union: (a, b) => ({ ...a, ...b }),
+  json: JSON.parse,
+  split: (s, a) => s.split(a),
+  join: (a, s) => a.join(s),
+  skip: (a, n) => a.slice(n),
+  range: (from, n) => Array.from({ length: n }, (_, i) => from + i),
+  mod: (a, b) => a % b,
+  sub: (a, b) => a - b,
+  trim: (s) => (s ?? '').trim(),
+  endsWith: (s, a) => s.endsWith(a),
+  base64ToString: (s) => Buffer.from(s, 'base64').toString(),
   utcNow: () => '2026-12-28T00:00:00Z',
   encodeUriComponent: encodeURIComponent,
   decodeUriComponent: decodeURIComponent,
@@ -97,13 +107,15 @@ function odata(filter, row) {
   return new Function('r', `return ${js}`)(row);
 }
 
-function run(name, db, trigger) {
+function run(name, db, trigger, files = {}) {
   const { body } = FLOWS.find((f) => f.name === name);
   const results = {};
   let item;
+  const loop = {};
   const ctx = {
+    items: (n) => loop[n],
     triggerBody: () => trigger,
-    triggerOutputs: () => ({ 'body/ID': trigger.ID }),
+    triggerOutputs: () => ({ 'body/ID': trigger.ID, 'body/Author/Email': trigger.email }),
     outputs: (n) => { assert.ok(n in results, `no output ${n}`); return results[n]; },
     body: (n) => { assert.ok(n in results, `no body ${n}`); return results[n]; },
     item: () => item,
@@ -134,16 +146,33 @@ function run(name, db, trigger) {
     }
     const data = JSON.parse(resolve(p['parameters/body']));
     if (id) Object.assign(rows.find((r) => r.Id === Number(id)), data);
-    else rows.push(data);
+    else rows.push({ Id: rows.length + 1, ...data });
     return {};
   };
+  const connector = ({ host: { operationId }, parameters: p }) => {
+    if (operationId === 'HttpRequest') return request(p);
+    // SharePoint connector reads return ID and wrap choice values.
+    if (operationId === 'GetItems') {
+      return { value: (db[p.table] ??= []).map((r) => ({ ...r, ID: r.Id, ...(r.PL_assignmentStatus && { PL_assignmentStatus: { Value: r.PL_assignmentStatus } }) })) };
+    }
+    if (operationId === 'GetItemAttachments') return Object.keys(files).map((n) => ({ Id: n, DisplayName: n }));
+    return { $content: Buffer.from(files[resolve(p.attachmentId)]).toString('base64') };
+  };
   let response;
+  let stopped = false;
   const execute = (actions) => {
     for (const [n, a] of Object.entries(actions)) {
+      if (stopped || Object.values(a.runAfter ?? {}).some((s) => !s.includes('Succeeded'))) continue;
       if (a.type === 'Compose') results[n] = resolve(a.inputs);
-      else if (a.type === 'OpenApiConnection') results[n] = request(a.inputs.parameters);
+      else if (a.type === 'OpenApiConnection') results[n] = connector(a.inputs);
       else if (a.type === 'Query') {
         results[n] = resolve(a.inputs.from).filter((x) => { item = x; return resolve(a.inputs.where); });
+      } else if (a.type === 'Select') {
+        results[n] = resolve(a.inputs.from).map((x) => { item = x; return resolve(a.inputs.select); });
+      } else if (a.type === 'Scope') execute(a.actions);
+      else if (a.type === 'Terminate') stopped = true;
+      else if (a.type === 'Foreach') {
+        for (const x of resolve(a.foreach)) { loop[n] = x; execute(a.actions); }
       } else if (a.type === 'If') {
         if (resolve(a.expression.equals[0])) execute(a.actions);
       } else if (a.type === 'Switch') {
@@ -233,6 +262,40 @@ test('EnrichClaim stamps the GAP team when ingestion advances the claim', () => 
   run('PLEX - Enrich Claim', db, { ID: 1 });
   assert.equal(db.PLEX_ClaimAssignments[0].PL_assignmentStatus, 'PendingAuth');
   assert.equal(db.PLEX_ClaimAssignments[0].PL_GappedByTeam, 'T1');
+});
+
+test('ImportWorkQueue adds, updates, reopens, and never closes missing claims', () => {
+  const header = 'Claim ID,Date of Claim,Days Pending,Lifecycle Phase,Days Assigned to RO,Veteran Flash,Team,Veteran Name';
+  const line = (id, days, phase, flash = '') => `="${id}",="01/02/2026",="${days}",="${phase}",="7",${flash},="T1","DOE, ""JD"" JOHN"`;
+  const csv = (...lines) => ({ 'export.csv': '\uFEFF' + [header, ...lines].join('\r\n') + '\r\n' });
+  const db = { PLEX_Users: [user('i@x.gov', { CanImport: true }), user('n@x.gov')], PLEX_Imports: [{ Id: 1 }] };
+  const load = (files, email = 'i@x.gov') => {
+    run('PLEX - Import Work Queue', db, { ID: 1, email }, files);
+    return db.PLEX_Imports[0];
+  };
+  const first = csv(line('1', 10, 'Awaiting Award', '"Homeless, ALS"'), line('2', 20, 'Active Development'), line('3', 30, 'Awaiting Authorization'));
+
+  assert.equal(load(first, 'n@x.gov').ImportStatus, 'Rejected');
+  assert.equal(db.PLEX_Claims, undefined);
+
+  assert.equal(load(first).Result, '3 claims in file. New: 3. Added to queue: 2.');
+  assert.equal(db.PLEX_Claims[0].VeteranFlash, 'Homeless, ALS');
+  assert.equal(db.PLEX_Claims[0].DateOfClaim, '2026-01-02T12:00:00Z');
+  assert.deepEqual(db.PLEX_ClaimAssignments.map((a) => a.Title), ['A-1', 'A-3']);
+
+  const [one, three] = db.PLEX_ClaimAssignments;
+  Object.assign(one, { PL_assignmentStatus: 'Closed', PL_GAPerOfRecord: 'g@x.gov', UserId: 'g@x.gov' });
+  Object.assign(three, { PL_Excluded: true });
+  load(csv(line('1', 11, 'Active Development'), line('3', 31, 'Awaiting Authorization')));
+  assert.equal(one.PL_assignmentStatus, null);
+  assert.equal(one.UserId, null);
+  assert.equal(one.DaysPending, 11);
+  assert.equal(three.DaysPending, 30);
+  assert.equal(db.PLEX_Claims.length, 3);
+  assert.equal(db.PLEX_ClaimAssignments.length, 2);
+  assert.equal(db.PLEX_StatusHistory.length, 1);
+
+  assert.equal(load({ 'bad.csv': 'Claim ID,Team\n1,T' }).ImportStatus, 'Failed');
 });
 
 test('EnrichClaim flags match the engine and settle without looping', () => {
