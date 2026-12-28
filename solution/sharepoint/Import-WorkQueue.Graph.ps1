@@ -114,7 +114,8 @@ foreach ($r in $rows) {
     $addedClaims++
     if ($addedClaims % 25 -eq 0) { Write-Host "  $addedClaims claims..." }
 }
-Write-Host "Claims added: $addedClaims"
+$verb = if ($WhatIf) { 'that would be added (dry run)' } else { 'added' }
+Write-Host "Claims ${verb}: $addedClaims"
 
 $addedAssign = 0
 foreach ($r in $rows) {
@@ -131,5 +132,6 @@ foreach ($r in $rows) {
     if ($WhatIf) { Write-Host "Would add assignment $aid" } else { Add-Item $assignList $f }
     $addedAssign++
 }
-Write-Host "Assignments added: $addedAssign (phases: $($AssignmentPhases -join ', '))"
-Write-Host 'Done. The Enrich flow runs within about a minute per assignment and sets status, flags and bucket.'
+Write-Host "Assignments ${verb}: $addedAssign (phases: $($AssignmentPhases -join ', '))"
+if ($WhatIf) { Write-Host 'Dry run only: nothing was written. Run again without -WhatIf to load the data.' }
+else { Write-Host 'Done. The Enrich flow runs within about a minute per assignment and sets status, flags and bucket.' }
