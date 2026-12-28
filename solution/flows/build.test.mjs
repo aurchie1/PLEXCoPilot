@@ -72,7 +72,8 @@ const FN = {
   toLower: (s) => s.toLowerCase(),
   replace: (s, a, b) => s.replaceAll(a, b),
   contains: (s, a) => s.includes(a),
-  int: (x) => { assert.ok(x != null && x !== '', 'int(null)'); return Math.trunc(Number(x)); },
+  int: (x) => { assert.match(String(x), /^-?\d+(\.0+)?$/, `int(${x})`); return Math.trunc(Number(x)); },
+  formatNumber: (x) => String(Math.round(x)),
   greater: (a, b) => a > b,
   greaterOrEquals: (a, b) => a >= b,
   length: (a) => a.length,
@@ -275,7 +276,7 @@ test('ImportWorkQueue adds, updates, reopens, and never closes missing claims', 
     run('PLEX - Import Work Queue', db, { ID: 1, email }, files);
     return db.PLEX_Imports[0];
   };
-  const first = csv(line('1', 10, 'Awaiting Award', '"Homeless, ALS"'), line('2', 20, 'Active Development'), line('3', 30, 'Awaiting Authorization'));
+  const first = csv(line('1', 10, 'Awaiting Award', '"Homeless, ALS"'), line('2', -63, 'Active Development'), line('3', 30, 'Awaiting Authorization'));
 
   assert.equal(load(first, 'n@x.gov').ImportStatus, 'Rejected');
   assert.equal(db.PLEX_Claims, undefined);
@@ -283,6 +284,7 @@ test('ImportWorkQueue adds, updates, reopens, and never closes missing claims', 
   assert.equal(load(first).Result, '3 claims in file. New: 3. Added to queue: 2.');
   assert.equal(db.PLEX_Claims[0].VeteranFlash, 'Homeless, ALS');
   assert.equal(db.PLEX_Claims[0].DateOfClaim, '2026-01-02T12:00:00Z');
+  assert.equal(db.PLEX_Claims[1].DaysPending, -63);
   assert.deepEqual(db.PLEX_ClaimAssignments.map((a) => a.Title), ['A-1', 'A-3']);
 
   const [one, three] = db.PLEX_ClaimAssignments;

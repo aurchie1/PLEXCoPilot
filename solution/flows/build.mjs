@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.7';
+const VERSION = '1.0.0.8';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -447,7 +447,7 @@ function importWorkQueue() {
   const cell = (name) => `trim(split(concat(item(), ${TAB}), ${TAB})[if(equals(outputs('Positions')?['${name}'], -1), length(split(item(), ${TAB})), outputs('Positions')?['${name}'])])`;
   const value = ([name, type]) => {
     const v = cell(name);
-    if (type === 'number') return `@if(empty(${v}), null, int(concat('0', ${v})))`;
+    if (type === 'number') return `@if(empty(${v}), null, int(if(empty(${v}), '0', ${v})))`;
     if (type === 'date') {
       const part = (n) => `split(concat(${v}, '//'), '/')[${n}]`;
       // Noon UTC keeps the same calendar date in every US time zone.
@@ -462,7 +462,8 @@ function importWorkQueue() {
   const signature = (source, fields) =>
     `concat(${fields.map((f) => {
       if (f === 'DateOfClaim') return `first(split(coalesce(${source}?['${f}'], ''), 'T'))`;
-      if (CLAIM_COLUMNS[f]?.[1] === 'number' || QUEUE_COLUMNS[f]?.[1] === 'number') return `string(int(coalesce(${source}?['${f}'], -1)))`;
+      // Existing list numbers can come back as decimals, so normalise before comparing.
+      if (CLAIM_COLUMNS[f]?.[1] === 'number' || QUEUE_COLUMNS[f]?.[1] === 'number') return `formatNumber(coalesce(${source}?['${f}'], -1), '0')`;
       return `trim(replace(coalesce(${source}?['${f}'], ''), ${CR}, ''))`;
     }).join(", '|', ")})`;
   const workable = (x) => `or(equals(${x}?['LifecyclePhase'], 'Awaiting Award'), equals(${x}?['LifecyclePhase'], 'Awaiting Authorization'))`;
