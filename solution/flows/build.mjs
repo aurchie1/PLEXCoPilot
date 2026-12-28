@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.6';
+const VERSION = '1.0.0.7';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -430,7 +430,6 @@ function importWorkQueue() {
   const ROW = "decodeUriComponent('%1E')";
   const itemId = "triggerOutputs()?['body/ID']";
   const list = (table, extra) => ({ ...connector('GetItems', { dataset: SITE, table, ...extra }), runtimeConfiguration: { paginationPolicy: { minimumItemCount: 100000 } } });
-  const attachment = (operationId, extra) => connector(operationId, { dataset: SITE, table: 'PLEX_Imports', itemId: `@${itemId}`, ...extra });
   const setImport = (status, result) =>
     sp('POST', `@concat('_api/web/lists/getbytitle(''PLEX_Imports'')/items(', ${itemId}, ')')`,
       `@string(json(concat('{"ImportStatus":"${status}","Result":"', ${result}, '"}')))`, true);
@@ -520,15 +519,15 @@ function importWorkQueue() {
   };
 
   const work = {
-    Get_attachments: attachment('GetItemAttachments'),
-    Csv_files: where("body('Get_attachments')", "endsWith(toLower(item()?['DisplayName']), '.csv')"),
+    Get_attachments: sp('GET', `@concat('_api/web/lists/getbytitle(''PLEX_Imports'')/items(', ${itemId}, ')/AttachmentFiles')`),
+    Csv_files: where("body('Get_attachments')?['value']", "endsWith(toLower(item()?['FileName']), '.csv')"),
     If_no_csv: when("equals(length(body('Csv_files')), 0)", {
-      Set_no_csv: setImport('Failed', "'No .csv file was attached to this upload. Choose the file and import again.'"),
+      Set_no_csv: setImport('Failed', `'No .csv file was found on import item ', string(${itemId}), '.'`),
       Stop_no_csv: { type: 'Terminate', inputs: { runStatus: 'Cancelled' } },
     }),
-    Get_content: attachment('GetAttachmentContent', { attachmentId: "@first(body('Csv_files'))?['Id']" }),
+    Get_content: sp('GET', "@concat('_api/web/GetFileByServerRelativePath(decodedurl=@p)/$value?@p=''', encodeUriComponent(replace(first(body('Csv_files'))?['ServerRelativeUrl'], '''', '''''')), '''')"),
     // ="..." is the export's Excel-safe wrapper.
-    Text: compose(`@replace(replace(replace(base64ToString(body('Get_content')?['$content']), decodeUriComponent('%EF%BB%BF'), ''), ${CR}, ''), '="', '"')`),
+    Text: compose(`@replace(replace(replace(string(body('Get_content')), decodeUriComponent('%EF%BB%BF'), ''), ${CR}, ''), '="', '"')`),
     // Splitting on quotes leaves unquoted text in the even segments, so only those commas and line breaks separate.
     Parts: compose("@split(outputs('Text'), '\"')"),
     Segments: select("range(0, length(outputs('Parts')))",

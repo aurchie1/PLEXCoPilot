@@ -88,7 +88,6 @@ const FN = {
   sub: (a, b) => a - b,
   trim: (s) => (s ?? '').trim(),
   endsWith: (s, a) => s.endsWith(a),
-  base64ToString: (s) => Buffer.from(s, 'base64').toString(),
   utcNow: () => '2026-12-28T00:00:00Z',
   encodeUriComponent: encodeURIComponent,
   decodeUriComponent: decodeURIComponent,
@@ -127,6 +126,13 @@ function run(name, db, trigger, files = {}) {
   };
   const request = (p) => {
     const uri = resolve(p['parameters/uri']);
+    if (uri.endsWith('/AttachmentFiles')) {
+      return { value: Object.keys(files).map((n) => ({ FileName: n, ServerRelativeUrl: `/sites/PLEX/${n}` })) };
+    }
+    if (uri.includes('GetFileByServerRelativePath')) {
+      const path = decodeURIComponent(/@p='(.*)'$/.exec(uri)[1]).replaceAll("''", "'");
+      return String(files[path.replace('/sites/PLEX/', '')]);
+    }
     const [, list, id, query] = /getbytitle\('(\w+)'\)\/items(?:\((\d+)\))?(?:\?(.*))?/.exec(uri);
     const rows = (db[list] ??= []);
     if (p['parameters/method'] === 'GET') {
@@ -149,14 +155,10 @@ function run(name, db, trigger, files = {}) {
     else rows.push({ Id: rows.length + 1, ...data });
     return {};
   };
+  // SharePoint connector reads return ID and wrap choice values.
   const connector = ({ host: { operationId }, parameters: p }) => {
     if (operationId === 'HttpRequest') return request(p);
-    // SharePoint connector reads return ID and wrap choice values.
-    if (operationId === 'GetItems') {
-      return { value: (db[p.table] ??= []).map((r) => ({ ...r, ID: r.Id, ...(r.PL_assignmentStatus && { PL_assignmentStatus: { Value: r.PL_assignmentStatus } }) })) };
-    }
-    if (operationId === 'GetItemAttachments') return Object.keys(files).map((n) => ({ Id: n, DisplayName: n }));
-    return { $content: Buffer.from(files[resolve(p.attachmentId)]).toString('base64') };
+    return { value: (db[p.table] ??= []).map((r) => ({ ...r, ID: r.Id, ...(r.PL_assignmentStatus && { PL_assignmentStatus: { Value: r.PL_assignmentStatus } }) })) };
   };
   let response;
   let stopped = false;
@@ -296,7 +298,7 @@ test('ImportWorkQueue adds, updates, reopens, and never closes missing claims', 
   assert.equal(db.PLEX_StatusHistory.length, 1);
 
   assert.equal(load({ 'bad.csv': 'Claim ID,Team\n1,T' }).ImportStatus, 'Failed');
-  assert.match(load({}).Result, /No \.csv file/);
+  assert.match(load({}).Result, /No \.csv file was found on import item 1/);
 });
 
 test('EnrichClaim flags match the engine and settle without looping', () => {
