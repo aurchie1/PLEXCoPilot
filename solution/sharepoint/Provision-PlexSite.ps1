@@ -1,13 +1,15 @@
 #Requires -Modules PnP.PowerShell
 <#
 Provisions the PLEX SharePoint lists. Idempotent: existing lists/fields are skipped.
-Usage: .\Provision-PlexSite.ps1 -SiteUrl https://dvagov.sharepoint.com/sites/PLEX
+Usage: .\Provision-PlexSite.ps1 -SiteUrl https://dvagov.sharepoint.com/sites/PLEX -ClientId <Entra app registration id>
+PnP.PowerShell 3.x requires your own Entra app registration (public client, redirect http://localhost, delegated SharePoint AllSites.Manage).
 #>
 param(
-    [string]$SiteUrl = 'https://dvagov.sharepoint.com/sites/PLEX'
+    [string]$SiteUrl = 'https://dvagov.sharepoint.com/sites/PLEX',
+    [Parameter(Mandatory)][string]$ClientId = 'ffd986ff-f82a-4b26-b7de-85cb25ef6e0f'
 )
 
-Connect-PnPOnline -Url $SiteUrl -Interactive
+Connect-PnPOnline -Url $SiteUrl -Interactive -ClientId $ClientId
 
 function Ensure-List($title) {
     if (-not (Get-PnPList -Identity $title -ErrorAction SilentlyContinue)) {
