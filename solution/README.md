@@ -37,11 +37,13 @@ No premium connectors. Use only standard ones (SharePoint, PowerApps (V2) trigge
 ## Deploy steps
 
 1. Run `.\sharepoint\Provision-PlexSite.Graph.ps1` against https://dvagov.sharepoint.com/sites/PLEX (done).
-2. Build the flows from the specs and the app from the scaffold. `pac` is not installed here, so nothing is deployed.
+2. Run `node flows/build.mjs`, then import `flows/dist/PLEXFlows_1_0_0_2.zip` with **Solutions > Import solution**, pick a SharePoint connection, and turn on the three flows. Build the app from the scaffold.
 3. Add users to `PLEX_Users` with `CanGap`, `CanAuth`, `IsALS`, `IsBWN`, `SensitiveLevel`, `IsSelfAuthorizer`, `IsAttyFeeAuthorizer`, `IsAccrued`, `EmployeeName` and `SupervisorName`.
 
 ## Open items
 
 - The agent's API plugin ([agent/openapi/plex-flows.yaml](agent/openapi/plex-flows.yaml)) needs premium HTTP-triggered flows. It is parked unchanged until premium licences are available (possibly first in the pilot sandbox). Don't provision it for production until then; the current build is the Power App and standard flows.
 - Copilot does not support `Action.Submit`/`Action.Execute`, so the agent asks for `requiresConcurrence` and the exclude reason in chat and uses cards to display results.
-- The flow files are design specs, not importable packages.
+- `flows/*.flow.json` are design specs; [flows/build.mjs](flows/build.mjs) generates the importable solution. `node --test` in `flows` checks its expressions against a mock SharePoint, but only an import proves it in your tenant.
+- Enrich does not yet reopen Closed or ContinuedAtAuth claims, or close claims missing from ingestion.
+- Enrich does not auto-advance a reworked claim to authorization; use `GapComplete`.

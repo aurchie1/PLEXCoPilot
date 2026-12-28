@@ -1,0 +1,246 @@
+// Runs the generated flow definitions against an in-memory SharePoint to check their expressions.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { FLOWS } from './build.mjs';
+import { TERMS, enrich } from '../engine/engine.mjs';
+
+function evaluate(source, ctx) {
+  let i = 0;
+  const ws = () => { while (source[i] === ' ') i++; };
+  const value = () => {
+    ws();
+    let v;
+    if (source[i] === "'") {
+      let s = '';
+      for (i++; ; i++) {
+        if (i >= source.length) throw new Error(`unterminated string: ${source}`);
+        if (source[i] === "'") { if (source[i + 1] !== "'") break; i++; }
+        s += source[i];
+      }
+      i++;
+      v = s;
+    } else {
+      const m = /^(-?\d+|\w+)/.exec(source.slice(i));
+      if (!m) throw new Error(`parse error at ${i}: ${source}`);
+      i += m[0].length;
+      if (/^-?\d+$/.test(m[0])) v = Number(m[0]);
+      else if (['null', 'true', 'false'].includes(m[0])) v = JSON.parse(m[0]);
+      else {
+        assert.equal(source[i++], '(', source);
+        const args = [];
+        ws();
+        while (source[i] !== ')') {
+          args.push(value());
+          ws();
+          if (source[i] === ',') i++;
+          else assert.equal(source[i], ')', `missing ) at ${i}: ${source}`);
+        }
+        i++;
+        assert.ok(FN[m[0]] || ctx[m[0]], `unknown function ${m[0]}`);
+        v = (FN[m[0]] ?? ctx[m[0]])(...args);
+      }
+    }
+    for (;;) {
+      const key = /^\??\['([^']*)'\]/.exec(source.slice(i));
+      if (key) { i += key[0].length; v = v?.[key[1]] ?? null; continue; }
+      if (source.startsWith('?[', i)) {
+        i += 2;
+        const k = value();
+        assert.equal(source[i++], ']', source);
+        v = v?.[k] ?? null;
+        continue;
+      }
+      return v;
+    }
+  };
+  const result = value();
+  ws();
+  assert.equal(i, source.length, `trailing text: ${source}`);
+  return result;
+}
+
+const FN = {
+  concat: (...a) => a.map((x) => x ?? '').join(''),
+  if: (c, a, b) => (c ? a : b),
+  equals: (a, b) => (a ?? null) === (b ?? null),
+  and: (...a) => a.every(Boolean),
+  or: (...a) => a.some(Boolean),
+  not: (a) => !a,
+  coalesce: (...a) => a.find((x) => x != null) ?? null,
+  empty: (x) => x == null || x === '' || x.length === 0,
+  first: (a) => a?.[0] ?? null,
+  toLower: (s) => s.toLowerCase(),
+  replace: (s, a, b) => s.replaceAll(a, b),
+  contains: (s, a) => s.includes(a),
+  int: (x) => { assert.ok(x != null && x !== '', 'int(null)'); return Math.trunc(Number(x)); },
+  greater: (a, b) => a > b,
+  greaterOrEquals: (a, b) => a >= b,
+  length: (a) => a.length,
+  add: (a, b) => a + b,
+  string: (x) => (typeof x === 'object' ? JSON.stringify(x) : String(x)),
+  union: (a, b) => ({ ...a, ...b }),
+  utcNow: () => '2026-12-28T00:00:00Z',
+  encodeUriComponent: encodeURIComponent,
+  decodeUriComponent: decodeURIComponent,
+};
+
+// Just enough OData for the filters the flows build.
+function odata(filter, row) {
+  const js = filter
+    .replace(/(\w+) (eq|ne) ('(?:[^']|'')*'|null|\d+)/g, (_, f, op, v) => {
+      const literal = v.startsWith("'") ? JSON.stringify(v.slice(1, -1).replaceAll("''", "'")) : v;
+      const field = v === '1' || v === '0' ? `Number(r.${f} ?? NaN)` : `(r.${f} ?? null)`;
+      return `${field} ${op === 'eq' ? '===' : '!=='} ${literal}`;
+    })
+    .replace(/ and /g, ' && ')
+    .replace(/ or /g, ' || ');
+  return new Function('r', `return ${js}`)(row);
+}
+
+function run(name, db, trigger) {
+  const { body } = FLOWS.find((f) => f.name === name);
+  const results = {};
+  let item;
+  const ctx = {
+    triggerBody: () => trigger,
+    triggerOutputs: () => ({ 'body/ID': trigger.ID }),
+    outputs: (n) => { assert.ok(n in results, `no output ${n}`); return results[n]; },
+    body: (n) => { assert.ok(n in results, `no body ${n}`); return results[n]; },
+    item: () => item,
+  };
+  const resolve = (v) => {
+    if (typeof v === 'string') return v.startsWith('@') ? evaluate(v.slice(1), ctx) : v;
+    if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, resolve(x)]));
+    return v;
+  };
+  const request = (p) => {
+    const uri = resolve(p['parameters/uri']);
+    const [, list, id, query] = /getbytitle\('(\w+)'\)\/items(?:\((\d+)\))?(?:\?(.*))?/.exec(uri);
+    const rows = (db[list] ??= []);
+    if (p['parameters/method'] === 'GET') {
+      if (id) return { ...rows.find((r) => r.Id === Number(id)) };
+      const q = new URLSearchParams(query);
+      let found = q.get('$filter') ? rows.filter((r) => odata(q.get('$filter'), r)) : rows;
+      const order = q.get('$orderby')?.split(',').map((s) => s.split(' '));
+      if (order) {
+        found = [...found].sort((a, b) => {
+          for (const [f, dir] of order) {
+            if (a[f] !== b[f]) return (a[f] < b[f] ? -1 : 1) * (dir === 'desc' ? -1 : 1);
+          }
+          return 0;
+        });
+      }
+      return { value: found.slice(0, Number(q.get('$top'))) };
+    }
+    const data = JSON.parse(resolve(p['parameters/body']));
+    if (id) Object.assign(rows.find((r) => r.Id === Number(id)), data);
+    else rows.push(data);
+    return {};
+  };
+  let response;
+  const execute = (actions) => {
+    for (const [n, a] of Object.entries(actions)) {
+      if (a.type === 'Compose') results[n] = resolve(a.inputs);
+      else if (a.type === 'OpenApiConnection') results[n] = request(a.inputs.parameters);
+      else if (a.type === 'Query') {
+        results[n] = resolve(a.inputs.from).filter((x) => { item = x; return resolve(a.inputs.where); });
+      } else if (a.type === 'If') {
+        if (resolve(a.expression.equals[0])) execute(a.actions);
+      } else if (a.type === 'Switch') {
+        const value = resolve(a.expression);
+        execute((Object.values(a.cases).find((c) => c.case === value) ?? a.default).actions);
+      } else if (a.type === 'Response') response = resolve(a.inputs.body);
+    }
+  };
+  execute(body.actions);
+  return response;
+}
+
+const assignment = (Id, extra) => ({
+  Id, Title: `A${Id}`, ClaimId: `C${Id}`, UserId: null, PL_assignmentStatus: 'PendingAward', PL_Bucket: 6,
+  PL_Sensitive: '0', PL_Excluded: false, PL_ALS: false, PL_BWN: false, PL_Accrued: false, DaysAssignedToRO: 1, ...extra,
+});
+const user = (email, extra) => ({ Title: email, UserEmail: email, Team: 'T1', ...extra });
+
+test('PickNextClaim applies bucket order and qualifications', () => {
+  const db = {
+    PLEX_Users: [user('a@x.gov'), user('s@x.gov', { IsALS: true, IsAccrued: true, SensitiveLevel: '7' })],
+    PLEX_ClaimAssignments: [
+      assignment(1, { PL_Bucket: 1, PL_ALS: true }),
+      assignment(2, { PL_Bucket: 2, PL_Sensitive: '6' }),
+      assignment(3, { PL_Bucket: 2, PL_Accrued: true }),
+      assignment(4, { DaysAssignedToRO: 5 }),
+      assignment(5, { DaysAssignedToRO: 9 }),
+    ],
+  };
+  const pick = (email, phase) => run('PLEX - Pick Next Claim', db, { text: email, text_1: 'N', text_2: phase });
+  assert.equal(pick('a@x.gov', 'gap').assignmentId, 'A5');
+  assert.equal(pick('s@x.gov', 'gap').assignmentId, 'A1');
+  assert.equal(db.PLEX_ClaimAssignments[0].PL_GAPerOfRecord, 's@x.gov');
+  assert.equal(db.PLEX_ClaimAssignments[0].PL_GappedByTeam, 'T1');
+  assert.equal(pick('a@x.gov', 'auth').found, false);
+});
+
+test('PickNextClaim never gives a GAPer their own claim unless self-auth', () => {
+  const own = { PL_assignmentStatus: 'PendingAuth', PL_GAPerOfRecord: "o'b@x.gov" };
+  const db = { PLEX_Users: [user("o'b@x.gov", { IsSelfAuthorizer: true })], PLEX_ClaimAssignments: [assignment(1, own)] };
+  const pick = () => run('PLEX - Pick Next Claim', db, { text: "o'b@x.gov", text_1: 'N', text_2: 'auth' });
+  assert.equal(pick().found, false);
+  db.PLEX_ClaimAssignments[0].PL_SelfAuth = true;
+  assert.equal(pick().found, true);
+});
+
+test('TransitionStatus routes, self-auth keeps, and MarkSensitive clears unqualified people', () => {
+  const db = {
+    PLEX_Users: [user('g@x.gov', { IsSelfAuthorizer: true })],
+    PLEX_ClaimAssignments: [
+      assignment(1, { UserId: 'g@x.gov', PL_GAPerOfRecord: 'g@x.gov', PL_SelfAuth: true }),
+      assignment(2, { UserId: 'g@x.gov', PL_GAPerOfRecord: 'g@x.gov' }),
+    ],
+  };
+  const [kept, released] = db.PLEX_ClaimAssignments;
+  const go = (id, card, extra) => run('PLEX - Transition Status', db, { text: id, text_1: card, text_2: 'g@x.gov', ...extra });
+  assert.equal(go('A1', 'GapComplete').newStatus, 'PendingAuth');
+  assert.equal(kept.UserId, 'g@x.gov');
+  assert.equal(go('A2', 'GapComplete').success, true);
+  assert.equal(released.UserId, null);
+  assert.equal(go('A2', 'Authorize').message, 'requiresConcurrence is required');
+  assert.equal(go('A2', 'ConcurDenied').success, false);
+  assert.equal(go('A2', 'ReturnForAwardCorrection').bucket, 4);
+  assert.equal(released.UserId, 'g@x.gov');
+  assert.equal(released.PL_reworkCount, 1);
+  assert.equal(go('A1', 'MarkSensitive').success, true);
+  assert.equal(kept.PL_Sensitive, '6');
+  assert.equal(kept.UserId, null);
+  assert.equal(kept.PL_AuthOfRecord, null);
+  assert.equal(go('A1', 'ExcludeClaim', { text_3: 'dup' }).success, true);
+  assert.equal(kept.PL_Excluded, true);
+  assert.equal(db.PLEX_StatusHistory.length, 4);
+});
+
+test('EnrichClaim flags match the engine and settle without looping', () => {
+  const claims = [
+    { veteranFlash: 'ALS; Homeless', daysPending: 10, epCode: '400' },
+    { veteranFlash: 'Also Blue Water Navy', daysPending: 200, epCode: '165' },
+    { veteranFlash: 'Purple Heart, Potential Attorney Fee', daysPending: 1, epCode: '010' },
+    { veteranFlash: 'Signals', specialIssues: 'Terminally Ill', daysPending: 126, epCode: '110' },
+  ];
+  for (const claim of claims) {
+    const db = {
+      PLEX_TermLists: Object.entries(TERMS).flatMap(([ListName, t]) => t.map((Title) => ({ ListName, Title }))),
+      PLEX_ClaimAssignments: [{ Id: 1, Title: 'A1', ClaimId: 'C1' }],
+      PLEX_Claims: [{
+        Title: 'C1', VeteranFlash: claim.veteranFlash, SpecialIssues: claim.specialIssues, EPCode: claim.epCode,
+        DaysPending: claim.daysPending, LifecyclePhase: 'Awaiting Award',
+      }],
+    };
+    run('PLEX - Enrich Claim', db, { ID: 1 });
+    const row = db.PLEX_ClaimAssignments[0];
+    for (const [k, v] of Object.entries(enrich({ ...claim, status: 'PendingAward' }))) assert.equal(row[k], v, `${claim.veteranFlash} ${k}`);
+    assert.equal(row.PL_Accrued, claim.epCode === '165');
+    assert.equal(row.PL_assignmentStatus, 'PendingAward');
+    const settled = JSON.stringify(db);
+    run('PLEX - Enrich Claim', db, { ID: 1 });
+    assert.equal(JSON.stringify(db), settled);
+  }
+});

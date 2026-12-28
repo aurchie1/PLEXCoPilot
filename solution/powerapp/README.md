@@ -41,6 +41,8 @@ Set(gResult, TransitionStatus.Run(gAssignmentId, "MarkSensitive", gUser.Email));
 If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error));
 ```
 
+Optional `TransitionStatus` inputs go in a record: `TransitionStatus.Run(id, "Authorize", gUser.Email, {boolean: true})` and `TransitionStatus.Run(id, "ExcludeClaim", gUser.Email, {text_3: txtReason.Text})`. Power Apps may show the flow names with prefixes such as `'PLEX-PickNextClaim'`; use the names it offers.
+
 Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other.
 
 The app is not generated as a `.msapp`. Build it in Power Apps Studio from this scaffold, or unpack a created app with `pac canvas unpack`.
