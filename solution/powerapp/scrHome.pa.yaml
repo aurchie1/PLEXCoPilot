@@ -107,7 +107,7 @@ Screens:
           Variant: Vertical
           Properties:
             Height: =Parent.Height - 440
-            Items: =Sort(Sort(Filter(colMine, !(PL_assignmentStatus.Value in ["Closed", "ContinuedAtAuth"] && PL_currentStatusTime < Today())), DaysAssignedToRO, SortOrder.Descending), PL_Bucket, SortOrder.Ascending)
+            Items: =Sort(Sort(Filter(colMine, !(PL_assignmentStatus.Value in ["Closed", "ContinuedAtAuth", "RVSRCorrection"] && PL_currentStatusTime < Today())), DaysAssignedToRO, SortOrder.Descending), PL_Bucket, SortOrder.Ascending)
             TemplateSize: =60
             Width: =Parent.Width - 40
             X: =20

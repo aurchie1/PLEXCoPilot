@@ -359,6 +359,15 @@ test('ImportWorkQueue adds, updates, reopens, and never closes missing claims', 
   assert.equal(db.PLEX_ClaimAssignments.length, 2);
   assert.equal(db.PLEX_StatusHistory.length, 1);
 
+  // An RVSR correction stays put until the export brings it back to Awaiting Award.
+  Object.assign(one, { PL_assignmentStatus: 'RVSRCorrection', PL_GAPerOfRecord: 'g@x.gov', UserId: 'g@x.gov', PL_reworkCount: 1 });
+  load(csv(line('1', 12, 'Active Development')));
+  load(csv(line('1', 13, 'Awaiting Authorization')));
+  assert.equal(one.PL_assignmentStatus, 'RVSRCorrection');
+  load(csv(line('1', 14, 'Awaiting Award')));
+  assert.deepEqual([one.PL_assignmentStatus, one.UserId, one.PL_GAPerOfRecord, one.PL_reworkCount], [null, null, null, null]);
+  assert.equal(db.PLEX_StatusHistory.length, 2);
+
   assert.equal(load({ 'bad.csv': 'Claim ID,Team\n1,T' }).ImportStatus, 'Failed');
   assert.match(load({}).Result, /No \.csv file was found on import item 1/);
 });

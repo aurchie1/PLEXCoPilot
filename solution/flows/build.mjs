@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.12';
+const VERSION = '1.0.0.13';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -552,7 +552,8 @@ function importWorkQueue() {
 
   const phaseChanged = `and(not(empty(${old})), not(equals(coalesce(${old}?['LifecyclePhase'], ''), coalesce(${row}?['LifecyclePhase'], ''))))`;
   const status = `coalesce(${asg}?['PL_assignmentStatus']?['Value'], '')`;
-  const reentry = `and(or(equals(${status}, 'Closed'), equals(${status}, 'ContinuedAtAuth')), ${phaseChanged})`;
+  // Finished claims start over on any phase change; RVSR corrections only once back at Awaiting Award.
+  const reentry = `and(${phaseChanged}, or(equals(${status}, 'Closed'), equals(${status}, 'ContinuedAtAuth'), and(equals(${status}, 'RVSRCorrection'), equals(${row}?['LifecyclePhase'], 'Awaiting Award'))))`;
   const included = `not(equals(${asg}?['PL_Excluded'], true))`;
   const claimChanged = `or(empty(${old}), not(equals(${signature(old, Object.keys(CLAIM_COLUMNS))}, ${signature(row, Object.keys(CLAIM_COLUMNS))})))`;
   const queueChanged = `not(equals(${signature(asg, QUEUE_FIELDS)}, ${signature(row, QUEUE_FIELDS)}))`;

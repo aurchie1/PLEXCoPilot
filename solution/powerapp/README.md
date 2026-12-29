@@ -49,7 +49,8 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
 - The import honors the export's `Assigned To`. A claim is available only if it sits in the `A&A Distribution` team unassigned or with a name in `QueueHolders`, or with an `RVSR` team and no individual. Names are matched to `PLEX_Users` by `ExportName`, else `first.last` of the email. Unmatched names stay held and are never released by the lease.
 - `PLEX - Release Stale Claims` runs every 5 minutes. It releases `PendingAward`/`PendingAuth` claims not actioned within `LeaseMinutes`, and, from `HeartbeatStart` + `HeartbeatMinutes`, those of users idle for `HeartbeatMinutes`. Award returns are exempt.
 - "My claims" shades from blue through orange to red as the lease runs out.
-- `Closed` and `ContinuedAtAuth` claims drop off "My claims" the day after the action. This is a display filter only; the data is unchanged. Excluded claims drop off at once.
+- `Closed`, `ContinuedAtAuth` and `RVSRCorrection` claims drop off "My claims" the day after the action. This is a display filter only; the data is unchanged. Excluded claims drop off at once.
+- An `RVSRCorrection` claim starts over (no status, holder or "of record") when a later import shows its phase changed back to `Awaiting Award`. If the phase never changes, it does not return.
 - Admin screens are tied to the Microsoft 365 group `5063e6b8-94be-4a54-a1cf-74f7a12303ec` (`gGroupId` in `scrHome`):
   - Members and owners get **Reports** (`scrReports`), **Audit log** (`scrAudit`) and **Station configuration** (`scrConfig`) and **Corrections** (`scrCorrections`). Reports, audit log and corrections are placeholders. Each has a bottom bar with Home, Back and links to the others.
   - Only owners can edit `PLEX_Config`; members see it read only.
