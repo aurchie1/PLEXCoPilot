@@ -50,7 +50,7 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
 - `PLEX - Release Stale Claims` runs every 5 minutes. It releases `PendingAward`/`PendingAuth` claims not actioned within `LeaseMinutes`, and, from `HeartbeatStart` + `HeartbeatMinutes`, those of users idle for `HeartbeatMinutes`. Award returns are exempt.
 - "My claims" shades from blue through orange to red as the lease runs out.
 - Admin screens are tied to the Microsoft 365 group `5063e6b8-94be-4a54-a1cf-74f7a12303ec` (`gGroupId` in `scrHome`):
-  - Members and owners get **Reports** (`scrReports`), **Audit log** (`scrAudit`) and **Station configuration** (`scrConfig`). Reports and audit log are placeholders.
+  - Members and owners get **Reports** (`scrReports`), **Audit log** (`scrAudit`) and **Station configuration** (`scrConfig`) and **Corrections** (`scrCorrections`). Reports, audit log and corrections are placeholders. Each has a bottom bar with Home, Back and links to the others.
   - Only owners can edit `PLEX_Config`; members see it read only.
   - Membership is read once per session (first 999 members). Reopen the app after a change or a failed lookup.
 - Add the standard **Office 365 Groups** connector in Studio.

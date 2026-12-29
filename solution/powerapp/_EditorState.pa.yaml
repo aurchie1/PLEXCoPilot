@@ -7,3 +7,4 @@ EditorState:
     - scrConfig
     - scrReports
     - scrAudit
+    - scrCorrections

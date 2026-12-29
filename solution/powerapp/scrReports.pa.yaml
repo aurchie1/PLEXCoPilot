@@ -22,12 +22,32 @@ Screens:
             Width: =Parent.Width - 40
             X: =20
             Y: =60
-      - btnReportsBack:
-          Control: Classic/Button@2.2.0
+      - galReportsNav:
+          Control: Gallery@2.15.0
+          Variant: Horizontal
           Properties:
-            Height: =40
-            OnSelect: =Navigate(scrHome)
-            Text: ="Back"
-            Width: =120
+            Height: =50
+            Items: =["Home", "Back", "Reports", "Audit log", "Corrections", "Station config"]
+            TemplatePadding: =0
+            TemplateSize: =150
+            Width: =Parent.Width - 40
             X: =20
             Y: =Parent.Height - 70
+          Children:
+            - btnReportsNav:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  DisplayMode: =If(ThisItem.Value = "Reports", DisplayMode.Disabled, DisplayMode.Edit)
+                  Height: =40
+                  OnSelect: |-
+                    =Switch(ThisItem.Value,
+                      "Home", Navigate(scrHome),
+                      "Back", Back(),
+                      "Reports", Navigate(scrReports),
+                      "Audit log", Navigate(scrAudit),
+                      "Corrections", Navigate(scrCorrections),
+                      "Station config", Navigate(scrConfig))
+                  Text: =ThisItem.Value
+                  Width: =Parent.TemplateWidth - 10
+                  X: =0
+                  Y: =5

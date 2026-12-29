@@ -188,6 +188,16 @@ Screens:
             Width: =200
             X: =440
             Y: =Parent.Height - 70
+      - btnOpenCorrections:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: =Navigate(scrCorrections)
+            Text: ="Corrections"
+            Visible: =gIsMember
+            Width: =140
+            X: =660
+            Y: =Parent.Height - 70
       - tmrRefresh:
           Control: Timer
           Properties:

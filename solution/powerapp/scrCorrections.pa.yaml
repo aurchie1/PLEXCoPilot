@@ -1,0 +1,53 @@
+Screens:
+  scrCorrections:
+    Properties:
+      Fill: =RGBA(245, 247, 250, 1)
+      OnVisible: =If(!gIsMember, Navigate(scrHome))
+    Children:
+      - lblCorrectionsTitle:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Bold
+            Height: =45
+            Size: =22
+            Text: ="Corrections"
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =10
+      - lblCorrectionsSoon:
+          Control: Label@2.5.1
+          Properties:
+            Height: =40
+            Text: ="Coming soon."
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =60
+      - galCorrectionsNav:
+          Control: Gallery@2.15.0
+          Variant: Horizontal
+          Properties:
+            Height: =50
+            Items: =["Home", "Back", "Reports", "Audit log", "Corrections", "Station config"]
+            TemplatePadding: =0
+            TemplateSize: =150
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =Parent.Height - 70
+          Children:
+            - btnCorrectionsNav:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  DisplayMode: =If(ThisItem.Value = "Corrections", DisplayMode.Disabled, DisplayMode.Edit)
+                  Height: =40
+                  OnSelect: |-
+                    =Switch(ThisItem.Value,
+                      "Home", Navigate(scrHome),
+                      "Back", Back(),
+                      "Reports", Navigate(scrReports),
+                      "Audit log", Navigate(scrAudit),
+                      "Corrections", Navigate(scrCorrections),
+                      "Station config", Navigate(scrConfig))
+                  Text: =ThisItem.Value
+                  Width: =Parent.TemplateWidth - 10
+                  X: =0
+                  Y: =5
