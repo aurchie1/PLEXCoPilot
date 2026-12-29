@@ -10,6 +10,11 @@ Screens:
         Set(gGapOnly, Lower(Coalesce(LookUp(colConfig, Title = "GapWorkOnly").Value, "")) = "yes");
         Set(gAuthOnly, Lower(Coalesce(LookUp(colConfig, Title = "AuthWorkOnly").Value, "")) = "yes");
         Set(gNow, Now());
+        Set(gGroupId, "5063e6b8-94be-4a54-a1cf-74f7a12303ec");
+        If(IsBlank(gIsMember),
+          Set(gIsOwner, IfError(!IsBlank(LookUp(Office365Groups.ListOwnedGroups_V2().value, id = gGroupId)), false));
+          Set(gIsMember, gIsOwner || IfError(!IsBlank(LookUp(Office365Groups.ListGroupMembers(gGroupId, {'$top': 999}).value,
+            Lower(userPrincipalName) = Lower(gUser.Email) || Lower(mail) = Lower(gUser.Email))), false)));
         Refresh(PLEX_ClaimAssignments);
         ClearCollect(colBucketKey,
           {Id: 1, Name: "ALS, Purple Heart, Terminal, Homeless"},
@@ -153,15 +158,35 @@ Screens:
             Width: =120
             X: =20
             Y: =Parent.Height - 70
+      - btnOpenReports:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: =Navigate(scrReports)
+            Text: ="Reports"
+            Visible: =gIsMember
+            Width: =120
+            X: =160
+            Y: =Parent.Height - 70
+      - btnOpenAudit:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: =Navigate(scrAudit)
+            Text: ="Audit log"
+            Visible: =gIsMember
+            Width: =120
+            X: =300
+            Y: =Parent.Height - 70
       - btnOpenConfig:
           Control: Classic/Button@2.2.0
           Properties:
             Height: =40
             OnSelect: =Navigate(scrConfig)
-            Text: ="Settings"
-            Visible: =gMe.IsPowerUser = true
-            Width: =120
-            X: =160
+            Text: ="Station configuration"
+            Visible: =gIsMember
+            Width: =200
+            X: =440
             Y: =Parent.Height - 70
       - tmrRefresh:
           Control: Timer

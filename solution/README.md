@@ -28,6 +28,7 @@ No premium connectors. Use only standard ones (SharePoint, PowerApps (V2) trigge
 - EP code 165 claims go only to `IsAccrued` users, who can also get other claims.
 - Every claim starts at sensitivity 0. `MarkSensitive` raises it to 6, then 7. A user's `SensitiveLevel` covers that level and lower.
 - Self-auth claims (`Self Auth Eligible` = Yes): an `IsSelfAuthorizer` GAPer keeps the claim for AUTH. Otherwise nobody authorizes their own GAP.
+- GAP preference for self-auth claims, within each bucket: self-authorizers who are not authorizers (`CanAuth` not Yes) get them first; authorizing self-authorizers get them in normal order; everyone else gets them only when nothing else is left in that bucket.
 - These are assignment rules, not access control. Anyone with site access can read sensitive claims in the lists unless SharePoint permissions restrict them.
 - No per-bucket caps: inventory can't be determined, so a higher bucket is always served first.
 - GAP gets `PendingAward` and `AwardCorrection` (returned by an authorizer) claims. AUTH gets `PendingAuth` claims and also sees `AwardCorrection` claims. The GAPer and AUTHer of record are set on first assignment.

@@ -95,8 +95,17 @@ export function compareClaims(a, b) {
 // GAP also works claims an authorizer returned for award correction.
 const PHASE_STATUSES = { gap: ['PendingAward', 'AwardCorrection'], auth: ['PendingAuth', 'AwardCorrection'] };
 
+// Orders self-auth claims within a bucket at GAP: -1 first, 0 normal, 1 last.
+function selfAuthRank(c, user, phase) {
+  if (phase !== 'gap' || !c.selfAuth || c.status !== 'PendingAward') return 0;
+  if (!user.isSelfAuthorizer || (c.PL_Bucket === 5 && !user.isAttyFeeAuthorizer)) return 1;
+  return user.canAuth === true ? 0 : -1;
+}
+
 export function pickNext(claims, user, phase) {
-  return claims.filter((c) => eligibleFor(c, user, phase)).sort(compareClaims)[0] ?? null;
+  const order = (a, b) =>
+    a.PL_Bucket - b.PL_Bucket || selfAuthRank(a, user, phase) - selfAuthRank(b, user, phase) || compareClaims(a, b);
+  return claims.filter((c) => eligibleFor(c, user, phase)).sort(order)[0] ?? null;
 }
 
 // The first assignment in a phase sets the GAPer / AUTHer of record.

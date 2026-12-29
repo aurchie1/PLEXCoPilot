@@ -146,7 +146,6 @@ Ensure-Field $l IsAccrued Boolean
 Ensure-Field $l EmployeeName Text
 Ensure-Field $l SupervisorName Text
 Ensure-Field $l CanImport Boolean
-Ensure-Field $l IsPowerUser Boolean
 Ensure-Field $l LastAction Timestamp
 # Only needed when the export's "Assigned To" does not match first.last of the email.
 Ensure-Field $l ExportName Text

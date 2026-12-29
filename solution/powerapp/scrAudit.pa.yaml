@@ -1,0 +1,33 @@
+Screens:
+  scrAudit:
+    Properties:
+      Fill: =RGBA(245, 247, 250, 1)
+      OnVisible: =If(!gIsMember, Navigate(scrHome))
+    Children:
+      - lblAuditTitle:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Bold
+            Height: =45
+            Size: =22
+            Text: ="Audit log"
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =10
+      - lblAuditSoon:
+          Control: Label@2.5.1
+          Properties:
+            Height: =40
+            Text: ="Coming soon."
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =60
+      - btnAuditBack:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: =Navigate(scrHome)
+            Text: ="Back"
+            Width: =120
+            X: =20
+            Y: =Parent.Height - 70

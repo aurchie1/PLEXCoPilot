@@ -49,7 +49,12 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
 - The import honors the export's `Assigned To`. A claim is available only if it sits in the `A&A Distribution` team unassigned or with a name in `QueueHolders`, or with an `RVSR` team and no individual. Names are matched to `PLEX_Users` by `ExportName`, else `first.last` of the email. Unmatched names stay held and are never released by the lease.
 - `PLEX - Release Stale Claims` runs every 5 minutes. It releases `PendingAward`/`PendingAuth` claims not actioned within `LeaseMinutes`, and, from `HeartbeatStart` + `HeartbeatMinutes`, those of users idle for `HeartbeatMinutes`. Award returns are exempt.
 - "My claims" shades from blue through orange to red as the lease runs out.
-- Users with `IsPowerUser` = Yes get a **Settings** button that edits `PLEX_Config` (`scrConfig`). The check is in the app only, so restrict edit rights on the list if that matters.
+- Admin screens are tied to the Microsoft 365 group `5063e6b8-94be-4a54-a1cf-74f7a12303ec` (`gGroupId` in `scrHome`):
+  - Members and owners get **Reports** (`scrReports`), **Audit log** (`scrAudit`) and **Station configuration** (`scrConfig`). Reports and audit log are placeholders.
+  - Only owners can edit `PLEX_Config`; members see it read only.
+  - Membership is read once per session (first 999 members). Reopen the app after a change or a failed lookup.
+- Add the standard **Office 365 Groups** connector in Studio.
+- Hiding buttons is not security. On the `PLEX_Config` list, stop inheriting permissions, give the group's owners Edit and everyone else Read.
 - History rows carry `ActionTime`. `PLEX - Archive History` runs daily: once the list exceeds `HistoryMaxRows`, the oldest rows are saved as CSV in the `PLEX_Archive` library and then deleted (at most 2000 per run).
 - Add `PLEX_Config` as a data source and refresh `PLEX_Users` and `PLEX_ClaimAssignments` in Studio. Turn on the release and archive flows after importing the solution.
 

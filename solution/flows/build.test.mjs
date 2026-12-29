@@ -247,6 +247,24 @@ test('PickNextClaim never gives a GAPer their own claim unless self-auth', () =>
   assert.equal(pick().found, true);
 });
 
+test('PickNextClaim steers self-auth GAP claims to non-authorizer self-authorizers within a bucket', () => {
+  const pick = (who, claims) => run('PLEX - Pick Next Claim',
+    { PLEX_Users: [user('u@x.gov', who)], PLEX_ClaimAssignments: claims.map((c) => ({ ...c })) },
+    { text: 'u@x.gov', text_1: 'N', text_2: 'gap' }).assignmentId;
+  const selfAuth = assignment(1, { PL_SelfAuth: true, DaysAssignedToRO: 5 });
+  const older = assignment(2, { DaysAssignedToRO: 9 });
+  const nonAuth = { IsSelfAuthorizer: true, CanAuth: false };
+  assert.equal(pick(nonAuth, [selfAuth, older]), 'A1');
+  assert.equal(pick(nonAuth, [selfAuth, assignment(2, { PL_Bucket: 2 })]), 'A2');
+  assert.equal(pick({ IsSelfAuthorizer: true, CanAuth: true }, [selfAuth, older]), 'A2');
+  const oldest = { ...selfAuth, DaysAssignedToRO: 20 };
+  assert.equal(pick({ IsSelfAuthorizer: true, CanAuth: true }, [oldest, older]), 'A1');
+  assert.equal(pick({}, [oldest, older]), 'A2');
+  assert.equal(pick({}, [oldest, assignment(2, { PL_Bucket: 7 })]), 'A1');
+  // A self-authorizer who could not keep an atty fee claim is treated like everyone else.
+  assert.equal(pick(nonAuth, [{ ...oldest, PL_Bucket: 5 }, { ...older, PL_Bucket: 5 }]), 'A2');
+});
+
 test('TransitionStatus routes, self-auth keeps, and MarkSensitive clears unqualified people', () => {
   const db = {
     PLEX_Users: [user('g@x.gov', { IsSelfAuthorizer: true })],

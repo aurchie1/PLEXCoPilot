@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.10';
+const VERSION = '1.0.0.11';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -122,6 +122,13 @@ function pickNextClaim() {
   const atCap = (held, key, fallback) => `greaterOrEquals(length(body('${held}')), int(${cfg(key, fallback)}))`;
   const reason = `if(and(${gap}, ${on('AuthWorkOnly')}), 'The station is on authorization work only', if(and(not(${gap}), ${on('GapWorkOnly')}), 'The station is on GAP work only', if(and(${gap}, ${atCap('Gap_held', 'GapCap', 3)}), 'You are at your GAP claim limit', if(and(or(not(${gap}), equals(${me}?['CanAuth'], true)), ${atCap('Open_held', 'TotalCap', 5)}), 'You are at your total claim limit', ''))))`;
   const claim = "outputs('Claim')";
+  // Within the best claim's bucket, GAP steers self-auth claims to self-authorizers who are not authorizers,
+  // since keeping one saves an authorizer touch. Authorizing self-authorizers keep the normal order,
+  // and everyone else gets self-auth claims only when the bucket has nothing else.
+  const best = "outputs('Best')";
+  const keeps = `and(equals(${me}?['IsSelfAuthorizer'], true), or(not(equals(${best}?['PL_Bucket'], 5)), equals(${me}?['IsAttyFeeAuthorizer'], true)))`;
+  const prefer = `if(${gap}, if(${keeps}, if(equals(${me}?['CanAuth'], true), ' and Id eq 0', ' and PL_SelfAuth eq 1 and PL_assignmentStatus eq ''PendingAward'''), ' and (PL_SelfAuth ne 1 or PL_assignmentStatus ne ''PendingAward'')'), ' and Id eq 0')`;
+  const order = '$orderby=PL_Bucket asc,DaysAssignedToRO desc,DateOfClaim asc,ClaimId asc&$top=1';
   const record = (field, forPhase, value) =>
     `@if(and(equals(${phase}, '${forPhase}'), empty(${claim}?['${field}'])), ${value},     ${claim}?['${field}'])`;
   const found = `not(empty(${claim}))`;
@@ -138,8 +145,11 @@ function pickNextClaim() {
       Gap_held: where("body('Open_held')", "equals(item()?['PL_assignmentStatus'], 'PendingAward')"),
       Reason: compose(`@${reason}`),
       Filter: compose(`@concat(${filter.join(', ')})`),
-      Get_candidate: itemsWhere('PLEX_ClaimAssignments', "outputs('Filter')", '$orderby=PL_Bucket asc,DaysAssignedToRO desc,DateOfClaim asc,ClaimId asc&$top=1'),
-      Claim: compose("@first(body('Get_candidate')?['value'])"),
+      Get_candidate: itemsWhere('PLEX_ClaimAssignments', "outputs('Filter')", order),
+      Best: compose("@first(body('Get_candidate')?['value'])"),
+      Prefer: compose(`@${prefer}`),
+      Get_preferred: itemsWhere('PLEX_ClaimAssignments', `concat(outputs('Filter'), ' and PL_Bucket eq ', string(coalesce(${best}?['PL_Bucket'], 0)), outputs('Prefer'))`, order),
+      Claim: compose(`@coalesce(first(body('Get_preferred')?['value']), ${best})`),
       If_found: when(found, {
         // The write fails with 412 if another user took the claim since this read, so nobody gets the same claim twice.
         Fresh: connector('HttpRequest', {
