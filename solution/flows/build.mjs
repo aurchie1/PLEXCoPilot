@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.11';
+const VERSION = '1.0.0.12';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -45,6 +45,25 @@ const merge = (idExpr, bodyExpr, etagExpr) => {
   return action;
 };
 const history = () => sp('POST', "_api/web/lists/getbytitle('PLEX_StatusHistory')/items", "@string(outputs('History'))");
+const minutesSince = (value) => `div(sub(ticks(utcNow()), ticks(coalesce(${value}, utcNow()))), 600000000)`;
+// Performance measures taken from the assignment as it was before the action. Needs Cfg_LeaseMinutes.
+const metrics = (c, team) => {
+  const start = `${c}?['PL_LeaseStart']`;
+  const since = `${c}?['PL_currentStatusTime']`;
+  const leased = `and(not(empty(${start})), not(equals(${c}?['PL_Returned'], true)), or(equals(${c}?['PL_assignmentStatus'], 'PendingAward'), equals(${c}?['PL_assignmentStatus'], 'PendingAuth')))`;
+  return {
+    ActionTime: '@utcNow()',
+    Holder: `@${c}?['UserId']`,
+    ActorTeam: `@${team}`,
+    Bucket: `@${c}?['PL_Bucket']`,
+    MinutesInStatus: `@if(empty(${since}), null, ${minutesSince(since)})`,
+    MinutesHeld: `@if(empty(${start}), null, ${minutesSince(start)})`,
+    LeaseMinutesLeft: `@if(${leased}, sub(int(${cfg('LeaseMinutes', 60)}), ${minutesSince(start)}), null)`,
+    ReworkCount: `@${c}?['PL_reworkCount']`,
+    DaysPending: `@${c}?['DaysPending']`,
+    SelfAuth: `@${c}?['PL_SelfAuth']`,
+  };
+};
 const compose = (inputs) => ({ type: 'Compose', inputs });
 const where = (from, condition) => ({ type: 'Query', inputs: { from: `@${from}`, where: `@${condition}` } });
 const when = (expr, actions) => ({ type: 'If', expression: { equals: [`@${expr}`, true] }, actions: steps(actions) });
@@ -139,7 +158,7 @@ function pickNextClaim() {
       Get_users: items('PLEX_Users', '$top=5000'),
       Find_me: findUser("triggerBody()?['text']"),
       Me: compose("@first(body('Find_me'))"),
-      ...configActions(['GapCap', 'TotalCap', 'GapWorkOnly', 'AuthWorkOnly']),
+      ...configActions(['GapCap', 'TotalCap', 'GapWorkOnly', 'AuthWorkOnly', 'LeaseMinutes']),
       Get_held: itemsWhere('PLEX_ClaimAssignments', `concat('UserId eq ''', ${email}, '''')`, '$top=500'),
       Open_held: where("body('Get_held')?['value']", "and(not(equals(item()?['PL_Excluded'], true)), contains(',PendingAward,PendingAuth,AwardCorrection,', concat(',', coalesce(item()?['PL_assignmentStatus'], 'none'), ',')))"),
       Gap_held: where("body('Open_held')", "equals(item()?['PL_assignmentStatus'], 'PendingAward')"),
@@ -172,6 +191,16 @@ function pickNextClaim() {
           Activity: compose({ LastAction: '@utcNow()' }),
           Record_activity: touchUser(me),
         }),
+        History: compose({
+          Title: `@${claim}?['Title']`,
+          ClaimId: `@${claim}?['ClaimId']`,
+          FromStatus: `@${claim}?['PL_assignmentStatus']`,
+          ToStatus: `@${claim}?['PL_assignmentStatus']`,
+          Card: `@concat('picked ', ${phase})`,
+          ChangedBy: "@triggerBody()?['text']",
+          ...metrics(claim, `${me}?['Team']`),
+        }),
+        Add_history: history(),
       }),
       Labels: compose(LABELS),
       Respond: respond({
@@ -224,7 +253,7 @@ function transitionStatus() {
     ToStatus: `@${toStatus}`,
     Card: `@${card}`,
     ChangedBy: `@${email}`,
-    ActionTime: '@utcNow()',
+    ...metrics(c, "first(body('Find_actor'))?['Team']"),
   });
   const error = `if(empty(${c}), 'assignment not found', if(equals(${card}, 'ExcludeClaim'), if(empty(triggerBody()?['text_3']), 'excludeReason is required', ''), if(equals(${card}, 'MarkSensitive'), if(equals(${lvl}, 7), 'claim is already at sensitivity level 7', ''), if(and(equals(${card}, 'Authorize'), equals(${status}, 'PendingAuth'), equals(triggerBody()?['boolean'], null)), 'requiresConcurrence is required', if(empty(${to}), concat(${card}, ' is not allowed from ', ${status}), '')))))`;
   const ok = "empty(outputs('Error'))";
@@ -234,6 +263,8 @@ function transitionStatus() {
   const exclude = {
     Exclude_fields: compose({ PL_Excluded: true, PL_ExcludedReason: "@triggerBody()?['text_3']" }),
     Exclude_claim: merge(`${c}?['Id']`, "outputs('Exclude_fields')"),
+    Exclude_history: historyRow(status),
+    Add_exclude_history: sp('POST', "_api/web/lists/getbytitle('PLEX_StatusHistory')/items", "@string(outputs('Exclude_history'))"),
   };
   const sensitive = {
     Holder: findUser(`${c}?['UserId']`),
@@ -294,6 +325,7 @@ function transitionStatus() {
         text_3: INPUT.text('excludeReason'),
       }),
     actions: steps({
+      ...configActions(['LeaseMinutes']),
       Get_assignment: itemsWhere('PLEX_ClaimAssignments', "concat('Title eq ''', replace(triggerBody()?['text'], '''', ''''''), '''')", '$top=1'),
       Claim: compose("@first(body('Get_assignment')?['value'])"),
       Get_users: items('PLEX_Users', '$top=5000'),
@@ -301,6 +333,7 @@ function transitionStatus() {
       To: compose(`@if(and(equals(${card}, 'Authorize'), equals(${status}, 'PendingAuth')), if(equals(triggerBody()?['boolean'], true), 'PendingConcur', 'Closed'), coalesce(outputs('Table')?[concat(${status}, '|', ${card})], ''))`),
       Error: compose(`@${error}`),
       If_allowed: when(ok, {
+        Find_actor: findUser(email),
         Switch_card: {
           type: 'Switch',
           expression: `@${card}`,
@@ -310,7 +343,6 @@ function transitionStatus() {
           },
           default: { actions: steps(move) },
         },
-        Find_actor: findUser(email),
         If_actor_known: when("greater(length(body('Find_actor')), 0)", {
           Activity: compose({ LastAction: '@utcNow()' }),
           Record_activity: touchUser("first(body('Find_actor'))"),
@@ -377,6 +409,7 @@ function enrichClaim() {
         Get_config: items('PLEX_Config', '$top=100'),
         Get_users: items('PLEX_Users', '$top=5000'),
         Backlog_config: where("body('Get_config')?['value']", "equals(item()?['Title'], 'BacklogDays')"),
+        Cfg_LeaseMinutes: where("body('Get_config')?['value']", "equals(item()?['Title'], 'LeaseMinutes')"),
         Flash: compose(`@${text('VeteranFlash')}`),
         Issues: compose(`@${text('SpecialIssues')}`),
         Mission: compose(`@${text('SpecialMission')}`),
@@ -433,6 +466,7 @@ function enrichClaim() {
             ToStatus: `@${status}`,
             Card: 'ingestion',
             ChangedBy: 'PLEX - Enrich Claim',
+            ...metrics(a, `${gaper}?['Team']`),
           }),
           Add_history: history(),
         }),
@@ -713,14 +747,16 @@ function releaseStaleClaims() {
             PL_AuthOfRecord: `@if(${gap}, ${c}?['PL_AuthOfRecord'], null)`,
           }),
           Release: merge(`${c}?['Id']`, "outputs('Release_fields')"),
+          Holder: findUser(`${c}?['UserId']`),
           History: compose({
             Title: `@${c}?['Title']`,
             ClaimId: `@${c}?['ClaimId']`,
             FromStatus: `@${c}?['PL_assignmentStatus']`,
             ToStatus: `@${c}?['PL_assignmentStatus']`,
             Card: 'released',
-            ChangedBy: `@${c}?['UserId']`,
-            ActionTime: '@utcNow()',
+            ChangedBy: 'PLEX - Release Stale Claims',
+            Reason: `@if(greaterOrEquals(${minutesSince(`${c}?['PL_LeaseStart']`)}, int(${cfg('LeaseMinutes', 60)})), 'lease expired', 'idle')`,
+            ...metrics(c, "first(body('Holder'))?['Team']"),
           }),
           Add_history: history(),
         }),
@@ -732,7 +768,8 @@ function releaseStaleClaims() {
 // ---- ArchiveHistory ----
 // Past HistoryMaxRows, the oldest rows move to a CSV file, leaving about half in the list.
 function archiveHistory() {
-  const columns = ['Id', 'ClaimId', 'Title', 'FromStatus', 'ToStatus', 'Card', 'ChangedBy', 'ActionTime'];
+  const columns = ['Id', 'ClaimId', 'Title', 'FromStatus', 'ToStatus', 'Card', 'ChangedBy', 'ActionTime',
+    'Holder', 'ActorTeam', 'Bucket', 'MinutesInStatus', 'MinutesHeld', 'LeaseMinutesLeft', 'ReworkCount', 'DaysPending', 'SelfAuth', 'Reason'];
   const cell = (column) => `replace(string(coalesce(item()?['${column}'], ${column === 'ActionTime' ? "item()?['Created'], " : ''}'')), '"', '""')`;
   const line = `concat('"', ${columns.map(cell).join(`, '","', `)}, '"')`;
   const max = "outputs('Max_rows')";

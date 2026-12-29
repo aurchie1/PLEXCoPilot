@@ -173,7 +173,7 @@ function run(name, db, trigger, files = {}) {
           return 0;
         });
       }
-      return { value: found.slice(0, Number(q.get('$top'))) };
+      return { value: found.slice(0, Number(q.get('$top'))).map((r) => ({ ...r })) };
     }
     const data = JSON.parse(resolve(p['parameters/body']));
     if (id) Object.assign(rows.find((r) => r.Id === Number(id)), data);
@@ -296,7 +296,24 @@ test('TransitionStatus routes, self-auth keeps, and MarkSensitive clears unquali
   assert.equal(kept.PL_AuthOfRecord, null);
   assert.equal(go('A1', 'ExcludeClaim', { text_3: 'dup' }).success, true);
   assert.equal(kept.PL_Excluded, true);
-  assert.equal(db.PLEX_StatusHistory.length, 6);
+  assert.equal(db.PLEX_StatusHistory.length, 7);
+});
+
+test('History records who acted and the time and lease measures', () => {
+  NOW = '2026-12-28T12:00:00Z';
+  const db = {
+    PLEX_Users: [user('a@x.gov')],
+    PLEX_ClaimAssignments: [assignment(1, { PL_currentStatusTime: '2026-12-28T10:00:00Z' })],
+  };
+  run('PLEX - Pick Next Claim', db, { text: 'a@x.gov', text_1: 'N', text_2: 'gap' });
+  NOW = '2026-12-28T12:25:00Z';
+  run('PLEX - Transition Status', db, { text: 'A1', text_1: 'GapComplete', text_2: 'a@x.gov' });
+  const [picked, done] = db.PLEX_StatusHistory;
+  assert.deepEqual([picked.Card, picked.ChangedBy, picked.MinutesInStatus, picked.MinutesHeld, picked.LeaseMinutesLeft],
+    ['picked gap', 'a@x.gov', 120, null, null]);
+  assert.deepEqual([done.ActorTeam, done.Holder, done.ActionTime, done.MinutesInStatus, done.MinutesHeld, done.LeaseMinutesLeft],
+    ['T1', 'a@x.gov', NOW, 145, 25, 35]);
+  NOW = '2026-12-28T00:00:00Z';
 });
 
 test('EnrichClaim stamps the GAP team when ingestion advances the claim', () => {
@@ -432,7 +449,7 @@ test('ArchiveHistory moves the oldest rows to CSV only past the limit', () => {
   assert.deepEqual(db.PLEX_StatusHistory.map((r) => r.Id), [4, 5]);
   const csv = Object.values(files)[0].split('\r\n');
   assert.equal(csv.length, 4);
-  assert.equal(csv[1], `"1","C1","","","","a ""b""","","${NOW}"`);
+  assert.equal(csv[1], `"1","C1","","","","a ""b""","","${NOW}"${',""'.repeat(10)}`);
 });
 
 test('EnrichClaim flags match the engine and settle without looping', () => {

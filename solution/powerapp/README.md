@@ -55,7 +55,7 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
   - Membership is read once per session (first 999 members). Reopen the app after a change or a failed lookup.
 - Add the standard **Office 365 Groups** connector in Studio.
 - Hiding buttons is not security. On the `PLEX_Config` list, stop inheriting permissions, give the group's owners Edit and everyone else Read.
-- History rows carry `ActionTime`. `PLEX - Archive History` runs daily: once the list exceeds `HistoryMaxRows`, the oldest rows are saved as CSV in the `PLEX_Archive` library and then deleted (at most 2000 per run).
+- History rows record the actor (`ChangedBy`), `ActionTime`, `Holder`, `ActorTeam`, `Bucket`, `MinutesInStatus`, `MinutesHeld`, `LeaseMinutesLeft` (negative if overdue), `ReworkCount`, `DaysPending`, `SelfAuth` and, for releases, `Reason`. Picks and releases are logged too. Minutes are clock time, not business hours. `PLEX - Archive History` runs daily: once the list exceeds `HistoryMaxRows`, the oldest rows are saved as CSV in the `PLEX_Archive` library and then deleted (at most 2000 per run).
 - Add `PLEX_Config` as a data source and refresh `PLEX_Users` and `PLEX_ClaimAssignments` in Studio. Turn on the release and archive flows after importing the solution.
 
 ## Not done yet

@@ -203,8 +203,19 @@ Ensure-Field $l ClaimId Text -index
 Ensure-Field $l FromStatus Text
 Ensure-Field $l ToStatus Text
 Ensure-Field $l Card Text
-Ensure-Field $l ChangedBy Text
-Ensure-Field $l ActionTime Timestamp
+Ensure-Field $l ChangedBy Text -index
+Ensure-Field $l ActionTime Timestamp -index
+# Performance measures; minutes are as of the action.
+Ensure-Field $l Holder Text
+Ensure-Field $l ActorTeam Text
+Ensure-Field $l Bucket Number
+Ensure-Field $l MinutesInStatus Number
+Ensure-Field $l MinutesHeld Number
+Ensure-Field $l LeaseMinutesLeft Number
+Ensure-Field $l ReworkCount Number
+Ensure-Field $l DaysPending Number
+Ensure-Field $l SelfAuth Boolean
+Ensure-Field $l Reason Text
 
 # Older history rows are moved here as CSV files.
 Ensure-List 'PLEX_Archive' 'documentLibrary'
