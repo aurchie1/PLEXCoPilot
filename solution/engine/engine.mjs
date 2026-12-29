@@ -1,0 +1,123 @@
+// Reference implementation of rulesv1.2.json (enrich) + assignmentRulesv1.0.json (bucket + pick).
+// The Power Automate flows must produce the same results; use this to test rule changes first.
+
+export const BUCKET_LABELS = {
+  1: 'ALS, Original Purple Heart [110, 010], Terminal, Homeless',
+  2: 'Backlog > 125 days',
+  3: 'BWN',
+  4: 'Award return (GAPer/AUTHer of record)',
+  5: 'Atty fee',
+  6: 'All other',
+};
+
+export const TERMS = {
+  als: ['Amyotrophic Lateral Sclerosis', 'ALS'],
+  bwn: ['Blue Water Navy', 'Blue Water Agent Orange', 'BWN', 'Nehmer'],
+  homeless: ['Homeless'],
+  purpleHeart: ['Purple Heart'],
+  terminal: ['Terminally Ill'],
+  attyFee: ['Private Attorney - Fees Payable', 'Potential Attorney Fee'],
+};
+
+export const CONFIG = { backlogDays: 125 };
+
+const lc = (s) => String(s ?? '').toLowerCase();
+const containsAny = (text, terms) => terms.some((t) => lc(text).includes(lc(t)));
+const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const wordAny = (text, terms) =>
+  terms.some((t) => new RegExp(`(^|[^a-z0-9])${esc(lc(t))}($|[^a-z0-9])`).test(lc(text)));
+
+export function enrich(c, terms = TERMS, cfg = CONFIG) {
+  const flash = c.veteranFlash ?? '';
+  const issues = c.specialIssues ?? '';
+  const mission = c.specialMission ?? '';
+  const flags = {
+    PL_ALS: wordAny(flash, terms.als) || wordAny(issues, terms.als),
+    PL_BWN: containsAny(flash, terms.bwn) || containsAny(issues, terms.bwn) || containsAny(mission, terms.bwn),
+    PL_Homeless: containsAny(flash, terms.homeless),
+    PL_Terminal: containsAny(flash, terms.terminal),
+    PL_PurpleHeartOriginal:
+      ['110', '010'].includes(String(c.epCode)) && (containsAny(flash, terms.purpleHeart) || containsAny(issues, terms.purpleHeart)),
+    PL_AttyFee: lc(c.epClaimLabel) === 'attorney fee memo' || containsAny(flash, terms.attyFee),
+    PL_Backlog: Number(c.daysPending) > cfg.backlogDays,
+  };
+  return { ...flags, PL_Bucket: bucketOf(flags, c.status) };
+}
+
+// First match wins, so a claim is in exactly one bucket.
+export function bucketOf(f, status) {
+  if (f.PL_ALS || f.PL_PurpleHeartOriginal || f.PL_Terminal || f.PL_Homeless) return 1;
+  if (f.PL_Backlog) return 2;
+  if (f.PL_BWN) return 3;
+  if (status === 'AwardCorrection') return 4;
+  if (f.PL_AttyFee) return 5;
+  return 6;
+}
+
+export function eligibleFor(c, user, phase) {
+  if (c.PL_Excluded || c.userId || !PHASE_STATUSES[phase]?.includes(c.status)) return false;
+  if (c.PL_Bucket === 4) {
+    const noRecord = !c.gaperOfRecord && !c.autherOfRecord;
+    if (!noRecord && c.gaperOfRecord !== user.email && c.autherOfRecord !== user.email) return false;
+  }
+  if (c.PL_Bucket === 5 && phase === 'auth' && !user.isAttyFeeAuthorizer) return false;
+  return true;
+}
+
+// Bucket first, then Days Assigned to RO desc, then oldest Date of Claim, then claimId.
+export function compareClaims(a, b) {
+  const num = (v) => (v == null || v === '' ? -Infinity : Number(v));
+  const days = num(b.daysAssignedToRO) - num(a.daysAssignedToRO);
+  return (
+    a.PL_Bucket - b.PL_Bucket ||
+    (Number.isNaN(days) ? 0 : days) ||
+    String(a.dateOfClaim ?? '9999').localeCompare(String(b.dateOfClaim ?? '9999')) ||
+    String(a.claimId).localeCompare(String(b.claimId))
+  );
+}
+
+// GAP also works claims an authorizer returned for award correction.
+const PHASE_STATUSES = { gap: ['PendingAward', 'AwardCorrection'], auth: ['PendingAuth', 'AwardCorrection'] };
+
+export function pickNext(claims, user, phase) {
+  return claims.filter((c) => eligibleFor(c, user, phase)).sort(compareClaims)[0] ?? null;
+}
+
+// ---- state machine (rulesv1.2.json stateMachines.assignmentStatus) ----
+const T = {
+  'PendingAward|ReturnToRVSR': 'RVSRCorrection',
+  'PendingAuth|ReturnToRVSR': 'RVSRCorrection',
+  'RVSRCorrection|CorrectionComplete': 'PendingAward',
+  'PendingAuth|ReturnForAwardCorrection': 'AwardCorrection',
+  'AwardCorrection|CorrectionComplete': 'PendingAuth',
+  'PendingConcur|ConcurApproved': 'Closed',
+  'PendingConcur|ConcurDenied': 'PendingAuth',
+  'PendingConcur|ReturnToRVSR': 'RVSRCorrection',
+  'PendingConcur|ReturnForAwardCorrection': 'AwardCorrection',
+  'PendingAuth|ContinueAtAuth': 'ContinuedAtAuth',
+};
+const REWORK = new Set(['RVSRCorrection', 'AwardCorrection']);
+
+export function transition(c, card, input = {}, now = new Date().toISOString()) {
+  if (card === 'ExcludeClaim') {
+    if (!input.excludeReason) return { error: 'excludeReason is required' };
+    return { ...c, PL_Excluded: true, PL_ExcludedReason: input.excludeReason };
+  }
+  let to;
+  if (c.status === 'PendingAuth' && card === 'Authorize') {
+    if (typeof input.requiresConcurrence !== 'boolean') return { error: 'requiresConcurrence is required' };
+    to = input.requiresConcurrence ? 'PendingConcur' : 'Closed';
+  } else {
+    to = T[`${c.status}|${card}`];
+  }
+  if (!to) return { error: `${card} is not allowed from ${c.status}` };
+  const next = { ...c, status: to, PL_currentStatusTime: now };
+  if (REWORK.has(to)) {
+    next.PL_reworkIndicated = true;
+    next.PL_reworkCount = (c.PL_reworkCount ?? 0) + 1;
+  }
+  if (card === 'Authorize' && input.user) next.autherOfRecord = input.user;
+  if (to === 'AwardCorrection') next.userId = c.gaperOfRecord || c.autherOfRecord || null;
+  next.PL_Bucket = bucketOf(next, to);
+  return next;
+}

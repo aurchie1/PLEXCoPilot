@@ -88,14 +88,7 @@ Ensure-Field $l IsAttyFeeAuthorizer Boolean
 $l = 'PLEX_Config'; Ensure-List $l
 Ensure-Field $l Value Text
 $config = [ordered]@{
-    BacklogDays          = '125'
-    MaxPerRequestDefault = '1'
-    MaxPerRequestBucket1 = ''
-    MaxPerRequestBucket2 = ''
-    MaxPerRequestBucket3 = ''
-    MaxPerRequestBucket4 = ''
-    MaxPerRequestBucket5 = ''
-    MaxPerRequestBucket6 = ''
+    BacklogDays = '125'
 }
 foreach ($k in $config.Keys) {
     if (-not (Get-PnPListItem -List $l -Query "<View><Query><Where><Eq><FieldRef Name='Title'/><Value Type='Text'>$k</Value></Eq></Where></Query></View>")) {

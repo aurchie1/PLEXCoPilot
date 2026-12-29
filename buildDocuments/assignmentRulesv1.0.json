@@ -71,14 +71,12 @@
     "selection": {
       "mode": "firstMatch",
       "description": "Walk buckets in order; take the next claim from the lowest-numbered bucket that has an eligible claim for the requesting user. A claim belongs to exactly one bucket (its first match), so no claim is counted or surfaced twice.",
-      "alwaysSelectedBuckets": {
-        "allowed": false,
-        "description": "Bucket predicates must stay narrow. A bucket must not be defined broadly enough that it permanently starves later buckets.",
-        "maxClaimsPerRequest": {
-          "default": 1,
-          "description": "Limit on claims taken from one bucket in a single request before the next bucket is evaluated; raise only per bucket and by explicit config",
-          "perBucket": { "1": null, "2": null, "3": null, "4": null, "5": null, "6": null }
-        }
+      "caps": "none",
+      "capsNote": "No per-bucket or per-request caps. Inventory cannot be determined, so bucket order always wins and a higher bucket is always served before a lower one.",
+      "phaseStatuses": {
+        "gap":  ["PendingAward", "AwardCorrection"],
+        "auth": ["PendingAuth", "AwardCorrection"],
+                "description": "GAP works claims awaiting award, including those returned by an authorizer (AwardCorrection). AUTH works claims awaiting authorization and also sees award-returned claims (bucket 4 limits them to the recorded AUTHer, or anyone if no record)."
       }
     },
 
@@ -119,7 +117,7 @@
             "gap":  { "userIs": "PL_GAPerOfRecord" },
             "auth": { "userIs": "PL_AuthOfRecord" }
           },
-          "description": "Only the recorded GAPer (GAP work) or recorded AUTHer (authorization work) may select the claim. When both PL_GAPerOfRecord and PL_AuthOfRecord are empty, the claim is available for assignment to anyone."
+          "description": "On entering AwardCorrection the claim is automatically assigned back to the GAPer of record (else the AUTHer of record). When both are empty it is unassigned and available to anyone."
         }
       },
       {
