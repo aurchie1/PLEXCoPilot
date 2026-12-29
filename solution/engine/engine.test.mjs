@@ -1,12 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { enrich, pickNext, transition, compareClaims } from './engine.mjs';
+import { enrich, pickNext, transition, compareClaims, assign, advanceToAuth } from './engine.mjs';
 
 const mk = (o) => {
   const c = { status: 'PendingAward', daysPending: 10, epCode: '020', ...o };
   return { ...c, ...enrich(c) };
 };
 const anyone = { email: 'a@x.gov' };
+const specialist = { ...anyone, isALS: true, isBWN: true };
 
 test('bucket priority: first match wins', () => {
   assert.equal(mk({ veteranFlash: 'Homeless', daysPending: 200 }).PL_Bucket, 1);
@@ -83,6 +84,68 @@ test('award return auto-assigns to the person of record, else is up for grabs', 
   const none = transition({ ...base, userId: 'u@x.gov' }, 'ReturnForAwardCorrection');
   assert.equal(none.userId, null);
   assert.equal(pickNext([none], anyone, 'gap').claimId, 'x');
+});
+
+test('claim moves between GAPer and AUTHer of record across the whole cycle', () => {
+  const g = { email: 'g@x.gov' };
+  const u = { email: 'u@x.gov' };
+  let c = assign(mk({ claimId: 'y' }), g, 'gap');
+  assert.equal(advanceToAuth(c).userId, null);
+  c = transition(c, 'GapComplete');
+  assert.equal(c.status, 'PendingAuth');
+  assert.equal(c.userId, null);
+  c = assign(c, u, 'auth');
+  c = transition(c, 'ReturnForAwardCorrection');
+  assert.equal(c.userId, g.email);
+  c = transition(c, 'CorrectionComplete');
+  assert.equal(c.userId, u.email);
+  c = transition(c, 'ReturnToRVSR');
+  c = transition(c, 'CorrectionComplete');
+  assert.equal(c.userId, g.email);
+});
+
+test('ALS and BWN claims only go to those processors', () => {
+  const als = mk({ claimId: 'als', specialIssues: 'ALS' });
+  const bwn = mk({ claimId: 'bwn', specialMission: 'Blue Water Navy', daysPending: 200 });
+  assert.equal(pickNext([als, bwn], anyone, 'gap'), null);
+  assert.equal(pickNext([als, bwn], { ...anyone, isALS: true }, 'gap').claimId, 'als');
+  assert.equal(pickNext([als, bwn], { ...anyone, isBWN: true }, 'gap').claimId, 'bwn');
+  assert.equal(pickNext([als, bwn], specialist, 'gap').claimId, 'als');
+});
+
+test('only accrued users get EP 165, and they still get other claims', () => {
+  const accrued = mk({ claimId: 'acc', epCode: '165' });
+  assert.equal(pickNext([accrued], anyone, 'gap'), null);
+  assert.ok(pickNext([accrued], { ...anyone, isAccrued: true }, 'gap'));
+  assert.ok(pickNext([mk({ epCode: '1650' })], anyone, 'gap'));
+  assert.ok(pickNext([mk({ epCode: '110' })], { ...anyone, isAccrued: true }, 'gap'));
+});
+
+test('sensitivity level covers lower levels; MarkSensitive raises it and drops unqualified people', () => {
+  const six = mk({ claimId: 's', sensitive: 6 });
+  assert.equal(pickNext([six], anyone, 'gap'), null);
+  assert.ok(pickNext([six], { ...anyone, sensitiveLevel: 7 }, 'gap'));
+  const users = { 'g@x.gov': { sensitiveLevel: 6 } };
+  const up = transition({ ...six, userId: 'g@x.gov', gaperOfRecord: 'g@x.gov' }, 'MarkSensitive', { users });
+  assert.equal(up.sensitive, 7);
+  assert.equal(up.userId, null);
+  assert.equal(up.gaperOfRecord, null);
+  assert.ok(transition(up, 'MarkSensitive').error);
+  assert.equal(transition(mk({}), 'MarkSensitive').sensitive, 6);
+});
+
+test('self-auth: a self-auth GAPer keeps a self-auth claim; otherwise someone else authorizes', () => {
+  const g = { email: 'g@x.gov', isSelfAuthorizer: true };
+  const users = { [g.email]: g };
+  const kept = transition(assign(mk({ claimId: 'k', selfAuth: true }), g, 'gap'), 'GapComplete', { users });
+  assert.equal(kept.userId, g.email);
+  assert.equal(kept.autherOfRecord, g.email);
+  for (const [claim, gaper] of [[{ selfAuth: false }, g], [{ selfAuth: true }, { email: 'n@x.gov' }]]) {
+    const done = transition(assign(mk(claim), gaper, 'gap'), 'GapComplete', { users: { [gaper.email]: gaper } });
+    assert.equal(done.userId, null);
+    assert.equal(pickNext([done], gaper, 'auth'), null);
+    assert.ok(pickNext([done], anyone, 'auth'));
+  }
 });
 
 test('state machine', () => {

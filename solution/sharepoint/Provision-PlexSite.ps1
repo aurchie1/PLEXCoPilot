@@ -1,13 +1,15 @@
 #Requires -Modules PnP.PowerShell
 <#
 Provisions the PLEX SharePoint lists. Idempotent: existing lists/fields are skipped.
-Usage: .\Provision-PlexSite.ps1 -SiteUrl https://dvagov.sharepoint.com/sites/PLEX
+Usage: .\Provision-PlexSite.ps1 -SiteUrl https://dvagov.sharepoint.com/sites/PLEX -ClientId <Entra app registration id>
+PnP.PowerShell 3.x requires your own Entra app registration (public client, redirect http://localhost, delegated SharePoint AllSites.Manage).
 #>
 param(
-    [string]$SiteUrl = 'https://dvagov.sharepoint.com/sites/PLEX'
+    [string]$SiteUrl = 'https://dvagov.sharepoint.com/sites/PLEX',
+    [Parameter(Mandatory)][string]$ClientId = 'ffd986ff-f82a-4b26-b7de-85cb25ef6e0f'
 )
 
-Connect-PnPOnline -Url $SiteUrl -Interactive
+Connect-PnPOnline -Url $SiteUrl -Interactive -ClientId $ClientId
 
 function Ensure-List($title) {
     if (-not (Get-PnPList -Identity $title -ErrorAction SilentlyContinue)) {
@@ -73,6 +75,8 @@ Ensure-Field $l PL_ExcludedReason Text
 Ensure-Field $l PL_reworkIndicated Boolean
 Ensure-Field $l PL_reworkCount Number
 Ensure-Field $l PL_Sensitive Choice ('0','6','7')
+Ensure-Field $l PL_SelfAuth Boolean
+Ensure-Field $l PL_Accrued Boolean
 # Computed by the EnrichClaim flow: 1..6 per assignmentRulesv1.0 buckets
 Ensure-Field $l PL_Bucket Number -index
 
@@ -83,6 +87,13 @@ Ensure-Field $l Team Text
 Ensure-Field $l CanGap Boolean
 Ensure-Field $l CanAuth Boolean
 Ensure-Field $l IsAttyFeeAuthorizer Boolean
+Ensure-Field $l IsALS Boolean
+Ensure-Field $l IsBWN Boolean
+Ensure-Field $l SensitiveLevel Choice ('0','6','7')
+Ensure-Field $l IsSelfAuthorizer Boolean
+Ensure-Field $l IsAccrued Boolean
+Ensure-Field $l EmployeeName Text
+Ensure-Field $l SupervisorName Text
 
 # ---- PLEX_Config (tunable rule values) ----------------------------------------------
 $l = 'PLEX_Config'; Ensure-List $l

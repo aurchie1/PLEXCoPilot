@@ -77,6 +77,7 @@ paths:
                   description: Assignment id returned by pickNextClaim.
                 card:
                   enum:
+                    - GapComplete
                     - ReturnToRVSR
                     - CorrectionComplete
                     - ReturnForAwardCorrection
@@ -85,6 +86,7 @@ paths:
                     - ConcurDenied
                     - ContinueAtAuth
                     - ExcludeClaim
+                    - MarkSensitive
                   type: string
                   description: The transition to apply.
                 requiresConcurrence:

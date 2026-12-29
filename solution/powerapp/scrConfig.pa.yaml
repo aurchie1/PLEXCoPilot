@@ -1,0 +1,86 @@
+Screens:
+  scrConfig:
+    Properties:
+      Fill: =RGBA(245, 247, 250, 1)
+      OnVisible: |-
+        =If(gMe.IsPowerUser <> true, Navigate(scrHome));
+        Refresh(PLEX_Config)
+    Children:
+      - lblConfigTitle:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Bold
+            Height: =45
+            Size: =22
+            Text: ="Settings"
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =10
+      - lblConfigHelp:
+          Control: Label@2.5.1
+          Properties:
+            Height: =40
+            Text: ="Times are 24-hour HH:mm. Work-only settings are Yes or No."
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =55
+      - galConfig:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            Height: =Parent.Height - 190
+            Items: =SortByColumns(PLEX_Config, "Title", SortOrder.Ascending)
+            TemplateSize: =60
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =100
+          Children:
+            - lblKey:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =40
+                  Text: =ThisItem.Title
+                  Width: =220
+                  X: =0
+                  Y: =10
+            - txtConfigValue:
+                Control: Classic/TextInput@2.3.2
+                Properties:
+                  Default: =ThisItem.Value
+                  Height: =40
+                  Width: =Parent.TemplateWidth - 340
+                  X: =230
+                  Y: =10
+            - btnSaveConfig:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Height: =40
+                  OnSelect: |-
+                    =With({key: ThisItem.Title, v: Trim(txtConfigValue.Text)},
+                      With({ok:
+                          If(key in ["GapCap", "TotalCap", "StationTarget", "BacklogDays"], IsMatch(v, "\d{1,5}"),
+                            key in ["LeaseMinutes", "HeartbeatMinutes"], IsMatch(v, "[1-9]\d{0,3}"),
+                            key = "HistoryMaxRows", IsMatch(v, "[1-9]\d{2}|[1-4]\d{3}"),
+                            key in ["HeartbeatStart", "PaceGoalFinishTime"], IsMatch(v, "([01]\d|2[0-3]):[0-5]\d"),
+                            key in ["GapWorkOnly", "AuthWorkOnly"], Lower(v) = "no" || (Lower(v) = "yes" &&
+                              Lower(Coalesce(LookUp(PLEX_Config, Title = If(key = "GapWorkOnly", "AuthWorkOnly", "GapWorkOnly")).Value, "")) <> "yes"),
+                            !IsBlank(v))},
+                        If(ok,
+                          IfError(
+                            Patch(PLEX_Config, ThisItem, {Value: If(key in ["GapWorkOnly", "AuthWorkOnly"], Proper(v), v)});
+                            Notify(key & " saved", NotificationType.Success),
+                            Notify("Not saved. " & FirstError.Message, NotificationType.Error)),
+                          Notify("Invalid value for " & key & If(key in ["GapWorkOnly", "AuthWorkOnly"], ". Only one work-only setting can be Yes.", ""), NotificationType.Error))))
+                  Text: ="Save"
+                  Width: =90
+                  X: =Parent.TemplateWidth - 100
+                  Y: =10
+      - btnConfigBack:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: =Navigate(scrHome)
+            Text: ="Back"
+            Width: =120
+            X: =20
+            Y: =Parent.Height - 70

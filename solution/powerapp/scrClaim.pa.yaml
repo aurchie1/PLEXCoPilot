@@ -1,0 +1,249 @@
+Screens:
+  scrClaim:
+    Properties:
+      Fill: =RGBA(245, 247, 250, 1)
+      OnVisible: |-
+        =UpdateContext({showConcur: false, showSensitive: false});
+        Refresh(PLEX_ClaimAssignments);
+        Set(gClaim, LookUp(PLEX_ClaimAssignments, Title = gAssignmentId));
+        Set(gClaimInfo, LookUp(PLEX_Claims, Title = gClaim.ClaimId));
+        Set(gStatus, gClaim.PL_assignmentStatus.Value)
+    Children:
+      - lblClaim:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Bold
+            Height: =45
+            Size: =22
+            Text: ="Claim " & gClaim.ClaimId
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =10
+      - lblDetail:
+          Control: Label@2.5.1
+          Properties:
+            Height: =150
+            Text: |-
+              ="Bucket " & gClaim.PL_Bucket & " - " & LookUp(colBucketKey, Id = gClaim.PL_Bucket).Name & "   Status: " & gStatus & "   Rework count: " & Coalesce(gClaim.PL_reworkCount, 0) & Char(10) &
+              "Days pending: " & gClaimInfo.DaysPending & "   Date of claim: " & Text(gClaimInfo.DateOfClaim, "yyyy-mm-dd") & "   EP: " & gClaimInfo.EPCode & Char(10) &
+              "Flash: " & gClaimInfo.VeteranFlash & Char(10) &
+              "Special issues: " & gClaimInfo.SpecialIssues & Char(10) &
+              "Sensitivity: " & Coalesce(gClaim.PL_Sensitive.Value, "0")
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =60
+      - btnGapComplete:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "GapComplete", text_2: gUser.Email, boolean: false, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="GAP complete"
+            Visible: =gStatus = "PendingAward"
+            Width: =180
+            X: =20
+            Y: =230
+      - btnAuthorize:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =UpdateContext({showConcur: true})
+            Text: ="Authorize"
+            Visible: =gStatus = "PendingAuth"
+            Width: =180
+            X: =20
+            Y: =230
+      - btnConcurApprove:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "ConcurApproved", text_2: gUser.Email, boolean: false, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="Concurrence approved"
+            Visible: =gStatus = "PendingConcur"
+            Width: =220
+            X: =20
+            Y: =230
+      - btnConcurDeny:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "ConcurDenied", text_2: gUser.Email, boolean: false, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="Concurrence denied"
+            Visible: =gStatus = "PendingConcur"
+            Width: =220
+            X: =260
+            Y: =230
+      - btnCorrectionDone:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "CorrectionComplete", text_2: gUser.Email, boolean: false, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="Correction complete"
+            Visible: =gStatus = "RVSRCorrection" || gStatus = "AwardCorrection"
+            Width: =220
+            X: =20
+            Y: =230
+      - btnReturnRvsr:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "ReturnToRVSR", text_2: gUser.Email, boolean: false, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="Return to RVSR"
+            Visible: =gStatus = "PendingAward" || gStatus = "PendingAuth" || gStatus = "PendingConcur"
+            Width: =200
+            X: =20
+            Y: =290
+      - btnReturnAward:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "ReturnForAwardCorrection", text_2: gUser.Email, boolean: false, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="Return for award correction"
+            Visible: =gStatus = "PendingAuth" || gStatus = "PendingConcur"
+            Width: =260
+            X: =240
+            Y: =290
+      - btnContinue:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "ContinueAtAuth", text_2: gUser.Email, boolean: false, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="Continue at authorization"
+            Visible: =gStatus = "PendingAuth"
+            Width: =240
+            X: =520
+            Y: =290
+      - btnSensitive:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =UpdateContext({showSensitive: true})
+            Text: ="Mark sensitive"
+            Visible: =Value(Coalesce(gClaim.PL_Sensitive.Value, "0")) < 7
+            Width: =180
+            X: =20
+            Y: =350
+      - btnExclude:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: =Navigate(scrExclude)
+            Text: ="Exclude claim"
+            Width: =180
+            X: =220
+            Y: =350
+      - btnBack:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: =Navigate(scrHome)
+            Text: ="Back"
+            Width: =120
+            X: =20
+            Y: =Parent.Height - 70
+      - recDim:
+          Control: Rectangle@2.3.0
+          Properties:
+            Fill: =RGBA(0, 0, 0, 0.5)
+            Height: =Parent.Height
+            Visible: =showConcur || showSensitive
+            Width: =Parent.Width
+            X: =0
+            Y: =0
+      - lblConcurQ:
+          Control: Label@2.5.1
+          Properties:
+            Fill: =Color.White
+            Height: =50
+            Text: ="Does this claim require concurrence?"
+            Visible: =showConcur
+            Width: =Parent.Width - 120
+            X: =60
+            Y: =160
+      - btnConcurYes:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =UpdateContext({showConcur: false});
+              Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "Authorize", text_2: gUser.Email, boolean: true, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="Yes, requires concurrence"
+            Visible: =showConcur
+            Width: =240
+            X: =60
+            Y: =220
+      - btnConcurNo:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =UpdateContext({showConcur: false});
+              Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "Authorize", text_2: gUser.Email, boolean: false, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="No, authorize and close"
+            Visible: =showConcur
+            Width: =240
+            X: =320
+            Y: =220
+      - btnConcurCancel:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: |-
+              =UpdateContext({showConcur: false})
+            Text: ="Cancel"
+            Visible: =showConcur
+            Width: =120
+            X: =60
+            Y: =280
+      - lblSensitiveQ:
+          Control: Label@2.5.1
+          Properties:
+            Fill: =Color.White
+            Height: =70
+            Text: |-
+              ="Raise sensitivity to " & If(Value(Coalesce(gClaim.PL_Sensitive.Value, "0")) = 0, "6", "7") & "? Anyone below that level, possibly you, loses this claim."
+            Visible: =showSensitive
+            Width: =Parent.Width - 120
+            X: =60
+            Y: =160
+      - btnSensitiveYes:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =UpdateContext({showSensitive: false});
+              Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "MarkSensitive", text_2: gUser.Email, boolean: false, text_3: ""}));
+              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+            Text: ="Mark sensitive"
+            Visible: =showSensitive
+            Width: =200
+            X: =60
+            Y: =240
+      - btnSensitiveNo:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =45
+            OnSelect: |-
+              =UpdateContext({showSensitive: false})
+            Text: ="Cancel"
+            Visible: =showSensitive
+            Width: =120
+            X: =280
+            Y: =240

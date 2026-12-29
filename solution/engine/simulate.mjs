@@ -38,6 +38,7 @@ const claims = data.map((r) => {
     veteranFlash: col(r, 'Veteran Flash'),
     specialIssues: col(r, 'Special Issues'),
     specialMission: col(r, 'Special Mission'),
+    selfAuth: col(r, 'Self Auth Eligible') === 'Yes',
   };
   return { ...c, ...enrich(c) };
 });

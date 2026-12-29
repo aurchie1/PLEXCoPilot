@@ -54,8 +54,24 @@ export function bucketOf(f, status) {
   return 6;
 }
 
+// Sensitivity and specialty limits apply in every bucket and phase. A level covers itself and lower.
+export function qualified(c, user) {
+  if (Number(c.sensitive ?? 0) > Number(user.sensitiveLevel ?? 0)) return false;
+  if (c.PL_ALS && !user.isALS) return false;
+  if (c.PL_BWN && !user.isBWN) return false;
+  if (String(c.epCode) === '165' && !user.isAccrued) return false;
+  return true;
+}
+
 export function eligibleFor(c, user, phase) {
   if (c.PL_Excluded || c.userId || !PHASE_STATUSES[phase]?.includes(c.status)) return false;
+  if (!qualified(c, user)) return false;
+  if (phase === 'gap' && user.canGap === false) return false;
+  if (phase === 'auth') {
+    if (user.canAuth === false) return false;
+    // Nobody authorizes their own GAP unless both they and the claim are self-auth.
+    if (c.status === 'PendingAuth' && c.gaperOfRecord === user.email && !(c.selfAuth && user.isSelfAuthorizer)) return false;
+  }
   if (c.PL_Bucket === 4) {
     const noRecord = !c.gaperOfRecord && !c.autherOfRecord;
     if (!noRecord && c.gaperOfRecord !== user.email && c.autherOfRecord !== user.email) return false;
@@ -83,8 +99,49 @@ export function pickNext(claims, user, phase) {
   return claims.filter((c) => eligibleFor(c, user, phase)).sort(compareClaims)[0] ?? null;
 }
 
+// The first assignment in a phase sets the GAPer / AUTHer of record.
+export function assign(c, user, phase) {
+  const record = phase === 'gap' ? 'gaperOfRecord' : 'autherOfRecord';
+  return { ...c, userId: user.email, [record]: c[record] || user.email };
+}
+
+// Who holds a claim when it enters a work queue; null means up for grabs.
+function ownerFor(status, c) {
+  if (status === 'PendingAward') return c.gaperOfRecord || null;
+  if (status === 'AwardCorrection') return c.gaperOfRecord || c.autherOfRecord || null;
+  if (status === 'PendingAuth') return c.autherOfRecord || null;
+  return c.userId;
+}
+
+// A self-authorizer who GAPs a self-auth claim becomes its AUTHer of record.
+function keepForSelfAuth(c, users) {
+  const gaper = users[c.gaperOfRecord];
+  if (!c.selfAuth || !gaper?.isSelfAuthorizer || !qualified(c, gaper)) return c;
+  if (c.PL_Bucket === 5 && !gaper.isAttyFeeAuthorizer) return c;
+  return { ...c, autherOfRecord: c.gaperOfRecord };
+}
+
+// Ingestion can also report GAP completion as a lifecycle phase change to Awaiting Authorization.
+export function advanceToAuth(c, users = {}, now = new Date().toISOString()) {
+  if (c.status !== 'PendingAward') return c;
+  const next = keepForSelfAuth({ ...c, status: 'PendingAuth', PL_currentStatusTime: now }, users);
+  return { ...next, userId: ownerFor(next.status, next) };
+}
+
+// Raises 0 -> 6 -> 7 and removes anyone on the claim who lacks the new level.
+function markSensitive(c, users) {
+  const level = { 0: 6, 6: 7 }[Number(c.sensitive ?? 0)];
+  if (!level) return { error: 'claim is already at sensitivity level 7' };
+  const next = { ...c, sensitive: level };
+  for (const k of ['userId', 'gaperOfRecord', 'autherOfRecord']) {
+    if (next[k] && Number(users[next[k]]?.sensitiveLevel ?? 0) < level) next[k] = null;
+  }
+  return next;
+}
+
 // ---- state machine (rulesv1.2.json stateMachines.assignmentStatus) ----
 const T = {
+  'PendingAward|GapComplete': 'PendingAuth',
   'PendingAward|ReturnToRVSR': 'RVSRCorrection',
   'PendingAuth|ReturnToRVSR': 'RVSRCorrection',
   'RVSRCorrection|CorrectionComplete': 'PendingAward',
@@ -103,6 +160,7 @@ export function transition(c, card, input = {}, now = new Date().toISOString()) 
     if (!input.excludeReason) return { error: 'excludeReason is required' };
     return { ...c, PL_Excluded: true, PL_ExcludedReason: input.excludeReason };
   }
+  if (card === 'MarkSensitive') return markSensitive(c, input.users ?? {});
   let to;
   if (c.status === 'PendingAuth' && card === 'Authorize') {
     if (typeof input.requiresConcurrence !== 'boolean') return { error: 'requiresConcurrence is required' };
@@ -111,13 +169,17 @@ export function transition(c, card, input = {}, now = new Date().toISOString()) 
     to = T[`${c.status}|${card}`];
   }
   if (!to) return { error: `${card} is not allowed from ${c.status}` };
-  const next = { ...c, status: to, PL_currentStatusTime: now };
+  let next = { ...c, status: to, PL_currentStatusTime: now };
   if (REWORK.has(to)) {
     next.PL_reworkIndicated = true;
     next.PL_reworkCount = (c.PL_reworkCount ?? 0) + 1;
   }
   if (card === 'Authorize' && input.user) next.autherOfRecord = input.user;
-  if (to === 'AwardCorrection') next.userId = c.gaperOfRecord || c.autherOfRecord || null;
+  if (card === 'GapComplete') {
+    if (input.user) next.gaperOfRecord ||= input.user;
+    next = keepForSelfAuth(next, input.users ?? {});
+  }
+  next.userId = ownerFor(to, next);
   next.PL_Bucket = bucketOf(next, to);
   return next;
 }

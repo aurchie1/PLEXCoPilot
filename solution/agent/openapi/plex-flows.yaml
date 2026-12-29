@@ -55,6 +55,7 @@ paths:
                 card:
                   type: string
                   enum:
+                    - GapComplete
                     - ReturnToRVSR
                     - CorrectionComplete
                     - ReturnForAwardCorrection
@@ -63,6 +64,7 @@ paths:
                     - ConcurDenied
                     - ContinueAtAuth
                     - ExcludeClaim
+                    - MarkSensitive
                   description: The transition to apply.
                 requiresConcurrence:
                   type: boolean

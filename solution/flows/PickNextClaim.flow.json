@@ -1,8 +1,8 @@
 {
   "name": "PLEX - Pick Next Claim",
-  "description": "Implements assignmentRulesv1.0.json selection. Called by the Power App and by the PLEX agent. Bucket order first, then DaysAssignedToRO desc, DateOfClaim asc, ClaimId asc.",
+  "description": "Implements assignmentRulesv1.0.json selection. Called by the Power App.",
   "trigger": {
-    "type": "PowerAppV2 / Request (When an agent calls the flow)",
+    "type": "PowerApps (V2)",
     "inputs": { "userEmail": "string", "userDisplayName": "string", "phase": "string: gap | auth" }
   },
   "outputs": { "claimId": "string", "assignmentId": "string", "bucket": "number", "bucketLabel": "string", "found": "boolean" },
@@ -15,16 +15,28 @@
       "top": 1
     },
     {
+      "id": "Check_phase_permission",
+      "type": "Condition",
+      "description": "Respond found = false when CanGap (phase gap) or CanAuth (phase auth) is false. A user not in PLEX_Users has level 0 and no qualifications."
+    },
+    {
       "id": "Select_candidate",
       "connector": "SharePoint - Get items",
       "list": "PLEX_ClaimAssignments",
       "filter": [
         "PL_Excluded ne 1",
         "UserId eq null",
-        "@{if(equals(triggerBody()?['phase'],'gap'), 'PL_assignmentStatus eq ''PendingAward'' or PL_assignmentStatus eq ''AwardCorrection''', 'PL_assignmentStatus eq ''PendingAuth'' or PL_assignmentStatus eq ''AwardCorrection''')}",
+        "@{if(equals(triggerBody()?['phase'],'gap'), '(PL_assignmentStatus eq ''PendingAward'' or PL_assignmentStatus eq ''AwardCorrection'')', '(PL_assignmentStatus eq ''PendingAuth'' or PL_assignmentStatus eq ''AwardCorrection'')')}",
         "(PL_Bucket ne 4 or PL_GAPerOfRecord eq '@{triggerBody()?['userEmail']}' or PL_AuthOfRecord eq '@{triggerBody()?['userEmail']}' or (PL_GAPerOfRecord eq null and PL_AuthOfRecord eq null))",
-        "(PL_Bucket ne 5 or '@{triggerBody()?['phase']}' eq 'gap' or '@{first(outputs('Get_user_roles')?['body/value'])?['IsAttyFeeAuthorizer']}' eq 'true')"
+        "Phase auth and not IsAttyFeeAuthorizer: PL_Bucket ne 5",
+        "SensitiveLevel 7: no clause. 6: PL_Sensitive ne '7'. Otherwise: (PL_Sensitive eq '0' or PL_Sensitive eq null)",
+        "Not IsALS: PL_ALS ne 1",
+        "Not IsBWN: PL_BWN ne 1",
+        "Not IsAccrued: PL_Accrued ne 1",
+        "Phase auth and not IsSelfAuthorizer: (PL_assignmentStatus ne 'PendingAuth' or PL_GAPerOfRecord eq null or PL_GAPerOfRecord ne '@{triggerBody()?['userEmail']}')",
+        "Phase auth and IsSelfAuthorizer: (PL_assignmentStatus ne 'PendingAuth' or PL_GAPerOfRecord eq null or PL_GAPerOfRecord ne '@{triggerBody()?['userEmail']}' or PL_SelfAuth eq 1)"
       ],
+      "filterNote": "Join the clauses with ' and '. Entries starting with a condition ('...:') are added by an expression only when the condition holds; SharePoint OData cannot compare two constants.",
       "orderBy": "PL_Bucket asc, DaysAssignedToRO desc, DateOfClaim asc, ClaimId asc",
       "top": 1,
       "note": "PL_Bucket is stored by EnrichClaim, so one indexed ORDER BY gives bucket first, then days desc. Filters keep bucket 4 to the GAPer/AUTHer of record and bucket 5 AUTH to AttyFeeAuthorizer users."
@@ -37,7 +49,9 @@
         "UserId": "@{triggerBody()?['userEmail']}",
         "AssignedTo": "@{triggerBody()?['userDisplayName']}",
         "PL_GAPAssigned": "@{if(equals(triggerBody()?['phase'],'gap'), triggerBody()?['userEmail'], item()?['PL_GAPAssigned'])}",
-        "PL_AUTHAssigned": "@{if(equals(triggerBody()?['phase'],'auth'), triggerBody()?['userEmail'], item()?['PL_AUTHAssigned'])}"
+        "PL_AUTHAssigned": "@{if(equals(triggerBody()?['phase'],'auth'), triggerBody()?['userEmail'], item()?['PL_AUTHAssigned'])}",
+        "PL_GAPerOfRecord": "@{if(and(equals(triggerBody()?['phase'],'gap'), empty(item()?['PL_GAPerOfRecord'])), triggerBody()?['userEmail'], item()?['PL_GAPerOfRecord'])}",
+        "PL_AuthOfRecord": "@{if(and(equals(triggerBody()?['phase'],'auth'), empty(item()?['PL_AuthOfRecord'])), triggerBody()?['userEmail'], item()?['PL_AuthOfRecord'])}"
       },
       "concurrency": "Re-read the item ETag and retry once so two users cannot get the same claim"
     },

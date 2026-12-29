@@ -10,8 +10,7 @@
   "termLists": {
     "als":       ["Amyotrophic Lateral Sclerosis", "ALS"],
     "bwn":       ["Blue Water Navy", "Blue Water Agent Orange", "BWN", "Nehmer"],
-    "homeless":  ["Homeless"],
-    "sensitive": []
+    "homeless":  ["Homeless"]
   },
 
   "gates": {
@@ -66,14 +65,11 @@
     },
 
     "PL_Sensitive": {
-      "source": "derived",
-      "phase": "enrich",
-      "mode": "firstMatch",
-      "cases": [
-        { "when": { "field": "veteran.veteranFlash", "containsAny": ["Employee Claim"] }, "then": "7" },
-        { "when": { "field": "veteran.veteranFlash", "containsAny": "@sensitive" },       "then": "6" }
-      ],
-      "else": "0"
+      "source": "flow",
+      "description": "Every claim starts at 0. The MarkSensitive adaptive card raises it to 6, and a second mark raises it to 7",
+      "writers": ["card:MarkSensitive"],
+      "onIngest": "$keep",
+      "initial": "0"
     },
 
     "PL_Excluded": {
@@ -119,9 +115,9 @@
     "PL_GAPAssigned":   { "source": "manual", "gate": "isAssigned" },
     "PL_AUTHAssigned":  { "source": "manual", "gate": "isAssigned" },
     "PL_GAPerOfRecord": { "source": "manual", "gate": "isGapAssigned" },
-    "PL_GappedByTeam":  { "source": "manual", "gate": "isGapAssigned" },
+    "PL_GappedByTeam":  { "source": "stateMachine", "setOn": { "from": "PendingAward", "to": "PendingAuth" }, "value": "team of PL_GAPerOfRecord" },
     "PL_AuthOfRecord":  { "source": "manual", "gate": "isAuthAssigned" },
-    "PL_AuthByTeam":    { "source": "manual", "gate": "isAuthAssigned" }
+    "PL_AuthByTeam":    { "source": "stateMachine", "setOnEnter": ["Closed", "ContinuedAtAuth", "PendingConcur"], "value": "team of PL_AuthOfRecord" }
   },
 
   "stateMachines": {
@@ -173,6 +169,7 @@
         { "from": null,              "to": "PendingAuth",     "by": ["ingestion"], "when": { "field": "lifecyclePhase", "equals": "Awaiting Authorization" } },
         { "from": "PendingAward",    "to": "PendingAuth",     "by": ["ingestion", "flow"], "when": { "field": "lifecyclePhase", "equals": "Awaiting Authorization" } },
 
+        { "from": "PendingAward",    "to": "PendingAuth",     "by": ["flow"], "card": "GapComplete" },
         { "from": "PendingAward",    "to": "RVSRCorrection",  "by": ["flow"], "card": "ReturnToRVSR" },
         { "from": "PendingAuth",     "to": "RVSRCorrection",  "by": ["flow"], "card": "ReturnToRVSR" },
         { "from": "RVSRCorrection",  "to": "PendingAward",    "by": ["flow"], "card": "CorrectionComplete" },

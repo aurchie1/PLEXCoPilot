@@ -14,7 +14,25 @@
     "attyFee":     ["Private Attorney - Fees Payable", "Potential Attorney Fee"]
   },
 
+  "userQualifications": {
+    "IsALS":            "Only ALS processors are assigned claims with PL_ALS",
+    "IsBWN":            "Only BWN processors are assigned claims with PL_BWN",
+    "SensitiveLevel":   "0, 6 or 7 (empty = 0). A user is assigned claims at or below their level",
+    "IsSelfAuthorizer": "May authorize their own GAP on a self-auth claim",
+    "IsAttyFeeAuthorizer": "May authorize atty fee claims",
+    "IsAccrued":        "Only accrued users are assigned EP code 165 claims (exact match). They can also get other claims"
+  },
+
   "fields": {
+    "PL_SelfAuth": {
+      "source": "derived",
+      "phase": "enrich",
+      "description": "Identified on ingestion from the Self Auth Eligible column",
+      "when": { "field": "selfAuthEligible", "equals": "Yes" },
+      "then": true,
+      "else": false
+    },
+
     "PL_PurpleHeartOriginal": {
       "source": "derived",
       "phase": "enrich",
@@ -56,6 +74,8 @@
 
     "eligibility": {
       "description": "Excluded, closed, sensitive-restricted or already-assigned claims never enter any bucket",
+      "userMustQualify": "Sensitivity level, ALS, BWN and accrued (EP 165) limits apply in every bucket and phase",
+      "selfAuth": "When a self-authorizer completes GAP on a PL_SelfAuth claim they keep it as AUTHer of record. Otherwise a GAPer is never assigned AUTH on their own claim",
       "excludeWhen": { "any": [
         { "field": "PL_Excluded",         "equals": true },
         { "field": "PL_assignmentStatus", "in": ["Closed", "ContinuedAtAuth"], "matchType": "equals" }

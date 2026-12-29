@@ -1,33 +1,60 @@
-# PLEX canvas app scaffold
+# PLEX canvas app
 
-Data sources: `PLEX_ClaimAssignments`, `PLEX_Claims`, `PLEX_Users`. Flows: `PickNextClaim`, `TransitionStatus`.
+Screen sources (`*.pa.yaml`) for a responsive app. They use the standard SharePoint connector and the imported flows only.
 
-## Screens
-1. **scrHome**: queue counts per bucket, "Get next claim (GAP)" and "Get next claim (AUTH)" buttons.
-2. **scrClaim**: claim detail, bucket badge, rework count, action buttons for the cards in `TransitionStatus`.
-3. **scrExclude**: reason entry that calls `TransitionStatus` with `ExcludeClaim`.
+## Build it
 
-## Power Fx
+1. **Create the app.** In https://make.gov.powerapps.us create a blank **Responsive** canvas app named `PLEXQueue`.
+2. **Add data.** `PLEX_ClaimAssignments`, `PLEX_Claims` and `PLEX_Users` from `https://dvagov.sharepoint.com/sites/PLEX`.
+3. **Add flows.** `PLEX - Pick Next Claim` and `PLEX - Transition Status`, then save.
+4. **Pack the screens** (run from an empty folder; `pac auth create --cloud UsGov` first):
 
-App.OnStart:
 ```
-Set(gUser, User());
-Set(gRoles, LookUp(PLEX_Users, UserEmail = User().Email));
-```
-
-Bucket counts on scrHome:
-```
-ClearCollect(colBuckets,
-  AddColumns(GroupBy(Filter(PLEX_ClaimAssignments, Not(PL_Excluded) && IsBlank(UserId)), "PL_Bucket", "rows"),
-    "Cnt", CountRows(rows)));
+pac canvas download --name PLEXQueue --file-name PLEXQueue.msapp
+pac canvas unpack --msapp PLEXQueue.msapp --sources src --layout SourceCode
+Remove-Item src\Src\Screen1.pa.yaml
+Copy-Item C:\m365\PLEX\solution\powerapp\*.pa.yaml src\Src -Force
+pac canvas pack --sources src --msapp C:\m365\PLEX\solution\powerapp\dist\PLEXQueue.msapp --layout SourceCode --overwrite
 ```
 
-Get next claim:
-```
-Set(gPick, PickNextClaim.Run(gUser.Email, gUser.FullName, "gap"));
-If(gPick.found, Navigate(scrClaim), Notify("No claims available", NotificationType.Information));
-```
+5. **Open** `dist\PLEXQueue.msapp` in Power Apps Studio, check **App checker**, save and publish.
 
-Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other.
+## How it calls the flows
 
-The app is not generated as a `.msapp`. Build it in Power Apps Studio from this scaffold, or unpack a created app with `pac canvas unpack`.
+Flow inputs are optional, so they are passed as a record.
+
+- `'PLEX-PickNextClaim'.Run({text: email, text_1: displayName, text_2: "gap" | "auth"})` returns `found`, `claimId`, `assignmentId`, `bucket`, `bucketLabel`.
+- `'PLEX-TransitionStatus'.Run({text: assignmentId, text_1: card, text_2: email, boolean: requiresConcurrence, text_3: excludeReason})` returns `success`, `message`, `newStatus`, `bucket`.
+- Cards: `GapComplete`, `ReturnToRVSR`, `CorrectionComplete`, `ReturnForAwardCorrection`, `Authorize`, `ConcurApproved`, `ConcurDenied`, `ContinueAtAuth`, `ExcludeClaim`, `MarkSensitive`.
+
+Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other. The app holds them in `colBucketKey` (set in `scrHome` OnVisible).
+
+## Import from the app
+
+Flow `PLEX - Import Work Queue` loads a CSV export attached to a `PLEX_Imports` item.
+
+1. Run `..\sharepoint\Provision-PlexSite.Graph.ps1` (adds `PLEX_Imports` and `PLEX_Users.CanImport`), then set `CanImport` = Yes for importers.
+2. Import the flows solution and turn the new flow on.
+3. In Studio, refresh `PLEX_Users`, add `PLEX_Imports`, and on a new screen `scrImport` insert an **Edit form** bound to it showing only `Title` and `Attachments`.
+
+The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it only after the form has saved the attachment. It writes the outcome to `ImportStatus` and `Result`.
+
+- Every claim is added or updated in `PLEX_Claims`; only Awaiting Award/Authorization claims get new queue rows.
+- Claims missing from a file are left open.
+- Excluded claims are skipped. A Closed or Continued claim whose Lifecycle Phase changed is reset and unassigned.
+- One import of about 220 claims uses a few thousand actions; check your daily Power Platform request limit before importing repeatedly.
+
+## Assignment, leases and settings
+
+- The import honors the export's `Assigned To`. A claim is available only if it sits in the `A&A Distribution` team unassigned or with a name in `QueueHolders`, or with an `RVSR` team and no individual. Names are matched to `PLEX_Users` by `ExportName`, else `first.last` of the email. Unmatched names stay held and are never released by the lease.
+- `PLEX - Release Stale Claims` runs every 5 minutes. It releases `PendingAward`/`PendingAuth` claims not actioned within `LeaseMinutes`, and, from `HeartbeatStart` + `HeartbeatMinutes`, those of users idle for `HeartbeatMinutes`. Award returns are exempt.
+- "My claims" shades from blue through orange to red as the lease runs out.
+- Users with `IsPowerUser` = Yes get a **Settings** button that edits `PLEX_Config` (`scrConfig`). The check is in the app only, so restrict edit rights on the list if that matters.
+- History rows carry `ActionTime`. `PLEX - Archive History` runs daily: once the list exceeds `HistoryMaxRows`, the oldest rows are saved as CSV in the `PLEX_Archive` library and then deleted (at most 2000 per run).
+- Add `PLEX_Config` as a data source and refresh `PLEX_Users` and `PLEX_ClaimAssignments` in Studio. Turn on the release and archive flows after importing the solution.
+
+## Not done yet
+
+- `pac canvas pack` from YAML is a preview feature; the packed app is only validated by opening it in Studio.
+- `scrClaim` shows only status, dates, EP, flash and special issues. Add labels for more.
+- Share the app and the SharePoint site with your users. They need edit access to the lists because the flows run as the invoker.
