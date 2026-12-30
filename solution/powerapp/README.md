@@ -49,6 +49,10 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
 - The import honors the export's `Assigned To`. A claim is available only if it sits in the `A&A Distribution` team unassigned or with a name in `QueueHolders`, or with an `RVSR` team and no individual. Names are matched to `PLEX_Users` by `ExportName`, else `first.last` of the email. Unmatched names stay held and are never released by the lease.
 - `PLEX - Release Stale Claims` runs every 5 minutes. It releases `PendingAward`/`PendingAuth` claims not actioned within `LeaseMinutes`, and, from `HeartbeatStart` + `HeartbeatMinutes`, those of users idle for `HeartbeatMinutes`. Award returns are exempt.
 - "My claims" shades from blue through orange to red as the lease runs out.
+- Request buttons: **award**, **self-auth** (`IsSelfAuthorizer`; only self-auth awards), **authorization** and **concur** (`IsAssistantCoach`). A claim needing concurrence leaves the authorizer and waits in a pool; no one concurs on their own GAP or authorization. The lease applies to held concurrences.
+- The home summary shows station closed against `StationTarget`, a pace target that rises evenly from `PaceStartTime` to `PaceGoalFinishTime`, and your own GAPs and closures with your share of your team's. **Team dashboard** lists every team found in `PLEX_Users`.
+- `PLEX - Dashboard Stats` writes the counts to `PLEX_Stats` every 5 minutes. Only closures count toward the goal, credited to the authorizer. Anyone who can read `PLEX_Stats` can read every person's counts; give users Read only.
+- Add `PLEX_Stats` as a data source and turn on the stats flow.
 - `Closed`, `ContinuedAtAuth` and `RVSRCorrection` claims drop off "My claims" the day after the action. This is a display filter only; the data is unchanged. Excluded claims drop off at once.
 - An `RVSRCorrection` claim starts over (no status, holder or "of record") when a later import shows its phase changed back to `Awaiting Award`. If the phase never changes, it does not return.
 - Admin screens are tied to the Microsoft 365 group `5063e6b8-94be-4a54-a1cf-74f7a12303ec` (`gGroupId` in `scrHome`):

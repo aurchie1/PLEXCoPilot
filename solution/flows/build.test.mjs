@@ -81,7 +81,8 @@ const FN = {
   length: (a) => a.length,
   add: (a, b) => a + b,
   string: (x) => (typeof x === 'object' ? JSON.stringify(x) : String(x)),
-  union: (...a) => Object.assign({}, ...a),
+  union: (...a) => (Array.isArray(a[0]) ? [...new Set(a.flat())] : Object.assign({}, ...a)),
+  convertToUtc: (s) => new Date(Date.parse(`${s}Z`) + 5 * 3600000).toISOString(),
   json: JSON.parse,
   split: (s, a) => s.split(a),
   join: (a, s) => a.join(s),
@@ -97,14 +98,19 @@ const FN = {
   less: (a, b) => a < b,
   last: (a) => a?.at(-1) ?? null,
   startsWith: (s, a) => s.startsWith(a),
-  convertFromUtc: (s, zone) => {
+  convertFromUtc: (s, zone, format) => {
     assert.equal(zone, 'Eastern Standard Time');
+    if (format?.startsWith('yyyy')) return new Date(Date.parse(s) - 5 * 3600000).toISOString().slice(0, 19);
     return new Intl.DateTimeFormat('en-GB', { timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit' }).format(new Date(s));
   },
   take: (a, n) => { assert.ok(n >= 0, `take(${n})`); return a.slice(0, n); },
   min: Math.min,
   div: (a, b) => Math.trunc(a / b),
-  formatDateTime: (s) => s.replace(/[-:]/g, '').replace('T', '_').slice(0, 15),
+  formatDateTime: (s, format) => ({
+    'yyyy-MM-ddT00:00:00': `${s.slice(0, 10)}T00:00:00`,
+    'yyyy-MM-ddTHH:mm:ssZ': `${s.slice(0, 19)}Z`,
+    'yyyy-MM-dd': s.slice(0, 10),
+  })[format] ?? s.replace(/[-:]/g, '').replace('T', '_').slice(0, 15),
   encodeUriComponent: encodeURIComponent,
   decodeUriComponent: decodeURIComponent,
 };
@@ -112,6 +118,7 @@ const FN = {
 // Just enough OData for the filters the flows build.
 function odata(filter, row) {
   const js = filter
+    .replace(/(\w+) ge datetime'([^']+)'/g, (_, f, v) => `(Date.parse(r.${f}) >= ${Date.parse(v)})`)
     .replace(/(\w+) (eq|ne) ('(?:[^']|'')*'|null|\d+)/g, (_, f, op, v) => {
       const literal = v.startsWith("'") ? JSON.stringify(v.slice(1, -1).replaceAll("''", "'")) : v;
       const field = v === '1' || v === '0' ? `Number(r.${f} ?? NaN)` : `(r.${f} ?? null)`;
@@ -316,6 +323,63 @@ test('History records who acted and the time and lease measures', () => {
   NOW = '2026-12-28T00:00:00Z';
 });
 
+test('PickNextClaim handles self-auth and concurrence requests', () => {
+  const db = {
+    PLEX_Users: [user('a@x.gov', { IsSelfAuthorizer: true }), user('c@x.gov', { IsAssistantCoach: true, Team: 'T2' })],
+    PLEX_ClaimAssignments: [
+      assignment(1, { DaysAssignedToRO: 9 }),
+      assignment(2, { PL_SelfAuth: true }),
+      assignment(3, { PL_assignmentStatus: 'PendingAuth' }),
+    ],
+  };
+  const pick = (who, phase) => run('PLEX - Pick Next Claim', db, { text: who, text_1: 'N', text_2: phase });
+  const go = (who, id, card, extra) => run('PLEX - Transition Status', db, { text: id, text_1: card, text_2: who, ...extra });
+  assert.equal(pick('c@x.gov', 'selfauth').found, false);
+  assert.equal(pick('a@x.gov', 'selfauth').assignmentId, 'A2');
+  assert.equal(pick('a@x.gov', 'auth').assignmentId, 'A3');
+  const claim = db.PLEX_ClaimAssignments[2];
+  go('a@x.gov', 'A3', 'Authorize', { boolean: true });
+  assert.deepEqual([claim.PL_assignmentStatus, claim.UserId, claim.PL_AuthOfRecord], ['PendingConcur', null, 'a@x.gov']);
+  assert.equal(pick('a@x.gov', 'concur').found, false);
+  assert.equal(pick('c@x.gov', 'concur').assignmentId, 'A3');
+
+  NOW = '2026-12-28T02:00:00Z';
+  run('PLEX - Release Stale Claims', db, {});
+  assert.deepEqual([claim.UserId, claim.PL_AuthOfRecord], [null, 'a@x.gov']);
+  pick('c@x.gov', 'concur');
+  go('c@x.gov', 'A3', 'ConcurApproved');
+  const closed = db.PLEX_StatusHistory.at(-1);
+  assert.deepEqual([closed.ToStatus, closed.CreditTo, closed.CreditTeam], ['Closed', 'a@x.gov', 'T1']);
+  NOW = '2026-12-28T00:00:00Z';
+});
+
+test('DashboardStats counts today by team and person', () => {
+  NOW = '2026-12-28T18:00:00Z';
+  const row = (Card, ToStatus, extra) => ({ Card, ToStatus, ActionTime: '2026-12-28T15:00:00Z', ChangedBy: 'a@x.gov', ActorTeam: 'T1', ...extra });
+  const db = {
+    PLEX_Users: [user('a@x.gov'), user('b@x.gov'), user('c@x.gov', { Team: 'T2' })],
+    PLEX_StatusHistory: [
+      row('GapComplete', 'PendingAuth'),
+      row('Authorize', 'Closed'),
+      row('ConcurApproved', 'Closed', { ChangedBy: 'c@x.gov', ActorTeam: 'T2', CreditTo: 'b@x.gov', CreditTeam: 'T1' }),
+      row('Authorize', 'PendingConcur'),
+      row('ContinueAtAuth', 'ContinuedAtAuth'),
+      // 04:00 UTC is still yesterday at the station.
+      row('GapComplete', 'PendingAuth', { ActionTime: '2026-12-28T04:00:00Z' }),
+    ],
+    PLEX_ClaimAssignments: [assignment(1, { PL_SelfAuth: true }), assignment(2, { PL_assignmentStatus: 'PendingConcur' })],
+  };
+  run('PLEX - Dashboard Stats', db, {});
+  run('PLEX - Dashboard Stats', db, {});
+  assert.equal(db.PLEX_Stats.length, 1);
+  const stats = JSON.parse(db.PLEX_Stats[0].StatsJson);
+  assert.deepEqual(stats.totals, { g: 1, c: 2, n: 1 });
+  assert.deepEqual(stats.available, { award: 1, selfauth: 1, auth: 0, concur: 1 });
+  assert.deepEqual(stats.teams, [{ t: 'T1', g: 1, c: 2, n: 1 }, { t: 'T2', g: 0, c: 0, n: 0 }]);
+  assert.deepEqual(stats.users.map((u) => [u.g, u.c]), [[1, 1], [0, 1], [0, 0]]);
+  NOW = '2026-12-28T00:00:00Z';
+});
+
 test('EnrichClaim stamps the GAP team when ingestion advances the claim', () => {
   const db = {
     PLEX_Users: [user('g@x.gov')],
@@ -458,7 +522,7 @@ test('ArchiveHistory moves the oldest rows to CSV only past the limit', () => {
   assert.deepEqual(db.PLEX_StatusHistory.map((r) => r.Id), [4, 5]);
   const csv = Object.values(files)[0].split('\r\n');
   assert.equal(csv.length, 4);
-  assert.equal(csv[1], `"1","C1","","","","a ""b""","","${NOW}"${',""'.repeat(10)}`);
+  assert.equal(csv[1], `"1","C1","","","","a ""b""","","${NOW}"${',""'.repeat(12)}`);
 });
 
 test('EnrichClaim flags match the engine and settle without looping', () => {

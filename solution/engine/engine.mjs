@@ -116,6 +116,7 @@ export function assign(c, user, phase) {
 
 // Who holds a claim when it enters a work queue; null means up for grabs.
 function ownerFor(status, c) {
+  if (status === 'PendingConcur') return null;
   if (status === 'PendingAward') return c.gaperOfRecord || null;
   if (status === 'AwardCorrection') return c.gaperOfRecord || c.autherOfRecord || null;
   if (status === 'PendingAuth') return c.autherOfRecord || null;

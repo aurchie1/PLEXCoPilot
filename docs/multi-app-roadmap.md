@@ -81,7 +81,7 @@ Use these words in every app. Add a term here before using it in code.
 | `RVSRCorrection` | `CorrectionComplete` to `PendingAward` |
 | `PendingAuth` | `Authorize` to `Closed` or `PendingConcur`; `ReturnToRVSR`; `ReturnForAwardCorrection` to `AwardCorrection`; `ContinueAtAuth` to `ContinuedAtAuth` |
 | `AwardCorrection` | `CorrectionComplete` to `PendingAuth` |
-| `PendingConcur` | `ConcurApproved` to `Closed`; `ConcurDenied` to `PendingAuth`; `ReturnToRVSR`; `ReturnForAwardCorrection` |
+| `PendingConcur` | (unassigned pool until an assistant coach requests it) `ConcurApproved` to `Closed`; `ConcurDenied` to `PendingAuth`; `ReturnToRVSR`; `ReturnForAwardCorrection` |
 | `ContinuedAtAuth`, `Closed` | End states |
 
 `MarkSensitive` and `ExcludeClaim` are cards that are not ordinary status moves.

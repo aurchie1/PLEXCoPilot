@@ -1,0 +1,128 @@
+Screens:
+  scrDashboard:
+    Properties:
+      Fill: =RGBA(245, 247, 250, 1)
+    Children:
+      - lblDashTitle:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Bold
+            Height: =45
+            Size: =22
+            Text: ="Team dashboard"
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =10
+      - lblDashStation:
+          Control: Label@2.5.1
+          Properties:
+            Height: =55
+            Text: |-
+              ="Closed " & gClosed & " of " & gGoal & "   |   Pace target " & gPace & "   |   Difference " & (gClosed - gPace) & "   |   Continued at auth " & gContinued & Char(10) &
+              "Counts as of " & If(IsBlank(gStats.asOf), "never (stats flow has not run)", Text(DateTimeValue(Text(gStats.asOf)), "mm/dd hh:mm"))
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =55
+      - lblGapHead:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Semibold
+            Height: =30
+            Text: ="GAPs by team - " & gGapTotal
+            Width: =(Parent.Width - 60) / 2
+            X: =20
+            Y: =120
+      - lblClosedHead:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Semibold
+            Height: =30
+            Text: ="Closed by team - " & gClosed
+            Width: =(Parent.Width - 60) / 2
+            X: =40 + (Parent.Width - 60) / 2
+            Y: =120
+      - galGaps:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            Height: =Parent.Height - 240
+            Items: =SortByColumns(colTeams, "SortNo", SortOrder.Ascending, "Team", SortOrder.Ascending)
+            TemplatePadding: =0
+            TemplateSize: =44
+            Width: =(Parent.Width - 60) / 2
+            X: =20
+            Y: =155
+          Children:
+            - lblGapTeam:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =28
+                  Text: =ThisItem.Team & " = " & ThisItem.Gaps & " - " & If(gGapTotal > 0, Text(ThisItem.Gaps / gGapTotal, "0.0%"), "0.0%")
+                  Width: =Parent.TemplateWidth - 20
+                  X: =0
+                  Y: =0
+            - recGapBar:
+                Control: Rectangle@2.3.0
+                Properties:
+                  Fill: =RGBA(0, 120, 212, 1)
+                  Height: =8
+                  Width: =(Parent.TemplateWidth - 20) * ThisItem.Gaps / Max(1, Max(colTeams, Gaps))
+                  X: =0
+                  Y: =30
+      - galClosed:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            Height: =Parent.Height - 240
+            Items: =SortByColumns(colTeams, "SortNo", SortOrder.Ascending, "Team", SortOrder.Ascending)
+            TemplatePadding: =0
+            TemplateSize: =44
+            Width: =(Parent.Width - 60) / 2
+            X: =40 + (Parent.Width - 60) / 2
+            Y: =155
+          Children:
+            - lblClosedTeam:
+                Control: Label@2.5.1
+                Properties:
+                  Height: =28
+                  Text: =ThisItem.Team & " = " & ThisItem.Closed & " - " & If(gClosed > 0, Text(ThisItem.Closed / gClosed, "0.0%"), "0.0%") & If(ThisItem.Continued > 0, "  (" & ThisItem.Continued & " continued)", "")
+                  Width: =Parent.TemplateWidth - 20
+                  X: =0
+                  Y: =0
+            - recClosedBar:
+                Control: Rectangle@2.3.0
+                Properties:
+                  Fill: =RGBA(16, 124, 16, 1)
+                  Height: =8
+                  Width: =(Parent.TemplateWidth - 20) * ThisItem.Closed / Max(1, Max(colTeams, Closed))
+                  X: =0
+                  Y: =30
+      - btnDashHome:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: =Navigate(scrHome)
+            Text: ="Home"
+            Width: =120
+            X: =20
+            Y: =Parent.Height - 70
+      - tmrDash:
+          Control: Timer
+          Properties:
+            AutoStart: =true
+            Duration: =60000
+            OnTimerEnd: |-
+              =Refresh(PLEX_Stats);
+              Set(gNow, Now());
+              Set(gStats, ParseJSON(Coalesce(LookUp(PLEX_Stats, Title = "today").StatsJson, "{""teams"":[],""users"":[]}")));
+              Set(gFresh, Text(gStats.day) = Text(Today(), "yyyy-mm-dd"));
+              ClearCollect(colTeams,
+                ForAll(Table(gStats.teams) As t,
+                  {Team: Text(t.Value.t), Gaps: If(gFresh, Value(t.Value.g), 0), Closed: If(gFresh, Value(t.Value.c), 0), Continued: If(gFresh, Value(t.Value.n), 0),
+                   SortNo: Value(Coalesce(Match(Text(t.Value.t), "\d+").FullMatch, "9999"))}));
+              Set(gClosed, If(gFresh, Value(gStats.totals.c), 0));
+              Set(gContinued, If(gFresh, Value(gStats.totals.n), 0));
+              Set(gGapTotal, If(gFresh, Value(gStats.totals.g), 0));
+              Set(gPace, Round(gGoal * Max(0, Min(1, DateDiff(gPaceStart, gNow, TimeUnit.Minutes) / Max(1, DateDiff(gPaceStart, gPaceEnd, TimeUnit.Minutes)))), 0))
+            Repeat: =true
+            Visible: =false

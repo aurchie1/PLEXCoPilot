@@ -146,6 +146,7 @@ Ensure-Field $l IsAccrued Boolean
 Ensure-Field $l EmployeeName Text
 Ensure-Field $l SupervisorName Text
 Ensure-Field $l CanImport Boolean
+Ensure-Field $l IsAssistantCoach Boolean
 Ensure-Field $l LastAction Timestamp
 # Only needed when the export's "Assigned To" does not match first.last of the email.
 Ensure-Field $l ExportName Text
@@ -166,6 +167,7 @@ $config = [ordered]@{
     HeartbeatStart     = '14:30'
     HeartbeatMinutes   = '30'
     StationTarget      = '0'
+    PaceStartTime      = '06:00'
     PaceGoalFinishTime = '16:00'
     GapWorkOnly        = 'No'
     AuthWorkOnly       = 'No'
@@ -216,6 +218,12 @@ Ensure-Field $l ReworkCount Number
 Ensure-Field $l DaysPending Number
 Ensure-Field $l SelfAuth Boolean
 Ensure-Field $l Reason Text
+Ensure-Field $l CreditTo Text
+Ensure-Field $l CreditTeam Text
+
+# ---- PLEX_Stats (one row of dashboard counts, written by the stats flow) ------------
+$l = 'PLEX_Stats'; Ensure-List $l
+Ensure-Field $l StatsJson Note
 
 # Older history rows are moved here as CSV files.
 Ensure-List 'PLEX_Archive' 'documentLibrary'
