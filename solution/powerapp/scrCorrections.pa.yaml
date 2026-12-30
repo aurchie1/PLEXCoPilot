@@ -53,7 +53,7 @@ Screens:
                   Fill: =If(ThisItem.ID = gEmp.ID, RGBA(0, 90, 170, 1), Color.White)
                   Height: =54
                   OnSelect: |-
-                    =Set(gEmp, ThisItem); Set(gSel, Blank()); Set(gTo, Blank()); Set(gNow, Now());
+                    =Set(gEmp, ThisItem); Set(gSel, Blank()); Set(gTo, Blank()); Set(gNow, Now()); Reset(txtAssignSearch);
                     ClearCollect(colEmpClaims, Filter(PLEX_ClaimAssignments, UserId = gEmp.UserEmail, PL_Excluded <> true))
                   PaddingLeft: =8
                   Size: =12
@@ -160,7 +160,7 @@ Screens:
                   Color: =RGBA(50, 49, 48, 1)
                   Fill: =If(ThisItem.ID = gSel.ID, RGBA(199, 224, 244, 1), Color.White)
                   Height: =60
-                  OnSelect: =Set(gSel, ThisItem); Set(gTo, Blank())
+                  OnSelect: =Set(gSel, ThisItem); Set(gTo, Blank()); Reset(txtAssignSearch)
                   PaddingLeft: =8
                   Size: =12
                   Text: |-
@@ -182,19 +182,31 @@ Screens:
             Width: =430
             X: =Parent.Width - 450
             Y: =312
+      - txtAssignSearch:
+          Control: Classic/TextInput@2.3.2
+          Properties:
+            Default: =""
+            Height: =36
+            HintText: ="Search name, email, team or coach"
+            Visible: =!IsBlank(gSel)
+            Width: =430
+            X: =Parent.Width - 450
+            Y: =385
       - galAssignTo:
           Control: Gallery@2.15.0
           Variant: Vertical
           Properties:
-            Height: =Parent.Height - 515
+            Height: =Parent.Height - 557
             Items: |-
-              =Sort(Filter(colStaff, !IsBlank(UserEmail), ID <> gEmp.ID), Title)
+              =With({q: Lower(Trim(txtAssignSearch.Text))},
+                Sort(Filter(colStaff, !IsBlank(UserEmail), ID <> gEmp.ID,
+                  IsBlank(q) || q in Lower(Title) || q in Lower(EmployeeName) || q in Lower(UserEmail) || q in Lower(Team) || q in Lower(SupervisorName)), Title))
             TemplatePadding: =0
             TemplateSize: =36
             Visible: =!IsBlank(gSel)
             Width: =430
             X: =Parent.Width - 450
-            Y: =385
+            Y: =427
           Children:
             - btnAssignTo:
                 Control: Classic/Button@2.2.0
