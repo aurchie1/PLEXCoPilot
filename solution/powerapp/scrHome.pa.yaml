@@ -11,7 +11,7 @@ Screens:
         Set(gAuthOnly, Lower(Coalesce(LookUp(colConfig, Title = "AuthWorkOnly").Value, "")) = "yes");
         Set(gGroupId, "5063e6b8-94be-4a54-a1cf-74f7a12303ec");
         If(IsBlank(gIsMember),
-          Set(gIsOwner, IfError(!IsBlank(LookUp(Office365Groups.ListOwnedGroups_V2().value, id = gGroupId)), false));
+          Set(gIsOwner, IfError(!IsBlank(LookUp(Office365Groups.ListOwnedGroupsV2().value, id = gGroupId)), false));
           Set(gIsMember, gIsOwner || IfError(!IsBlank(LookUp(Office365Groups.ListGroupMembers(gGroupId, {'$top': 999}).value,
             Lower(userPrincipalName) = Lower(gUser.Email) || Lower(mail) = Lower(gUser.Email))), false)));
         ClearCollect(colBucketKey,
