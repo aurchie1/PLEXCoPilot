@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.14';
+const VERSION = '1.0.0.15';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -259,7 +259,7 @@ function transitionStatus() {
     ChangedBy: `@${email}`,
     ...metrics(c, "first(body('Find_actor'))?['Team']"),
   });
-  const error = `if(empty(${c}), 'assignment not found', if(equals(${card}, 'ExcludeClaim'), if(empty(triggerBody()?['text_3']), 'excludeReason is required', ''), if(equals(${card}, 'MarkSensitive'), if(equals(${lvl}, 7), 'claim is already at sensitivity level 7', ''), if(and(equals(${card}, 'Authorize'), equals(${status}, 'PendingAuth'), equals(triggerBody()?['boolean'], null)), 'requiresConcurrence is required', if(empty(${to}), concat(${card}, ' is not allowed from ', ${status}), '')))))`;
+  const error = `if(empty(${c}), 'assignment not found', if(equals(${card}, 'ExcludeClaim'), if(empty(triggerBody()?['text_3']), 'excludeReason is required', ''), if(equals(${card}, 'MarkSensitive'), if(equals(${lvl}, 7), 'claim is already at sensitivity level 7', ''), if(and(or(equals(${card}, 'Authorize'), equals(${card}, 'ContinueAtAuth')), equals(${status}, 'PendingAuth'), equals(triggerBody()?['boolean'], null)), 'requiresConcurrence is required', if(empty(${to}), concat(${card}, ' is not allowed from ', ${status}), '')))))`;
   const ok = "empty(outputs('Error'))";
   const bucket = "outputs('Bucket')";
   const newStatus = `if(and(${ok}, not(equals(${card}, 'ExcludeClaim')), not(equals(${card}, 'MarkSensitive'))), ${to}, ${status})`;
@@ -288,7 +288,7 @@ function transitionStatus() {
   const move = {
     Gaper: compose(`@if(${stamped}, ${email}, ${c}?['PL_GAPerOfRecord'])`),
     Find_gaper: findUser(gaper),
-    Auther: compose(`@if(equals(${card}, 'Authorize'), ${email}, if(${keep}, ${gaper}, ${c}?['PL_AuthOfRecord']))`),
+    Auther: compose(`@if(or(equals(${card}, 'Authorize'), equals(${card}, 'ContinueAtAuth')), ${email}, if(${keep}, ${gaper}, ${c}?['PL_AuthOfRecord']))`),
     Find_auther: findUser(auther),
     // Concurrences wait unassigned until an assistant coach requests one.
     Owner: compose(`@if(equals(${to}, 'PendingConcur'), null, if(equals(${to}, 'PendingAward'), ${orNull(gaper)}, if(equals(${to}, 'AwardCorrection'), if(empty(${gaper}), ${orNull(auther)}, ${gaper}), if(or(equals(${to}, 'PendingAuth'), and(equals(${to}, 'RVSRCorrection'), equals(${status}, 'PendingConcur'))), ${orNull(auther)}, ${c}?['UserId']))))`),
@@ -309,15 +309,17 @@ function transitionStatus() {
       PL_Bucket: `@${bucketExpr(c, to, 'false')}`,
       PL_LeaseStart: `@if(empty(${owner}), null, utcNow())`,
       PL_Returned: false,
+      PL_ContinueRequested: `@equals(${card}, 'ContinueAtAuth')`,
     }),
     Update_claim: merge(`${c}?['Id']`, "outputs('Fields')"),
     History: historyRow(to),
     Add_history: history(),
   };
-  // A closure is credited to the authorizer, even when someone else concurred.
+  // A closure or continue is credited to the authorizer, even when someone else concurred.
+  const done = `or(equals(${to}, 'Closed'), equals(${to}, 'ContinuedAtAuth'))`;
   Object.assign(move.History.inputs, {
-    CreditTo: `@if(equals(${to}, 'Closed'), ${auther}, null)`,
-    CreditTeam: `@if(equals(${to}, 'Closed'), ${userOf('Find_auther')}?['Team'], null)`,
+    CreditTo: `@if(${done}, ${auther}, null)`,
+    CreditTeam: `@if(${done}, ${userOf('Find_auther')}?['Team'], null)`,
   });
   // Action names must be unique across the whole flow.
   sensitive.Sensitive_history = sensitive.History;
@@ -340,7 +342,8 @@ function transitionStatus() {
       Claim: compose("@first(body('Get_assignment')?['value'])"),
       Get_users: items('PLEX_Users', '$top=5000'),
       Table: compose(TRANSITIONS),
-      To: compose(`@if(and(equals(${card}, 'Authorize'), equals(${status}, 'PendingAuth')), if(equals(triggerBody()?['boolean'], true), 'PendingConcur', 'Closed'), coalesce(outputs('Table')?[concat(${status}, '|', ${card})], ''))`),
+      // A concurred continue ends as ContinuedAtAuth, not Closed.
+      To: compose(`@if(and(or(equals(${card}, 'Authorize'), equals(${card}, 'ContinueAtAuth')), equals(${status}, 'PendingAuth'), equals(triggerBody()?['boolean'], true)), 'PendingConcur', if(and(equals(${card}, 'Authorize'), equals(${status}, 'PendingAuth')), 'Closed', if(and(equals(${card}, 'ConcurApproved'), equals(${status}, 'PendingConcur'), equals(${c}?['PL_ContinueRequested'], true)), 'ContinuedAtAuth', coalesce(outputs('Table')?[concat(${status}, '|', ${card})], ''))))`),
       Error: compose(`@${error}`),
       If_allowed: when(ok, {
         Find_actor: findUser(email),
@@ -818,7 +821,7 @@ function archiveHistory() {
 function dashboardStats() {
   const zone = cfg('StationTimeZone', 'Eastern Standard Time');
   const dayStart = `convertToUtc(formatDateTime(convertFromUtc(utcNow(), ${zone}, 'yyyy-MM-ddTHH:mm:ss'), 'yyyy-MM-ddT00:00:00'), ${zone})`;
-  const kind = "if(equals(item()?['ToStatus'], 'Closed'), 'C', if(equals(item()?['Card'], 'ContinueAtAuth'), 'N', if(and(equals(item()?['ToStatus'], 'PendingAuth'), or(equals(item()?['Card'], 'GapComplete'), equals(item()?['Card'], 'ingestion'))), 'G', 'x')))";
+  const kind = "if(equals(item()?['ToStatus'], 'Closed'), 'C', if(equals(item()?['ToStatus'], 'ContinuedAtAuth'), 'N', if(and(equals(item()?['ToStatus'], 'PendingAuth'), or(equals(item()?['Card'], 'GapComplete'), equals(item()?['Card'], 'ingestion'))), 'G', 'x')))";
   const team = "coalesce(item()?['CreditTeam'], item()?['ActorTeam'], '')";
   const person = "toLower(coalesce(item()?['CreditTo'], if(equals(item()?['Card'], 'ingestion'), item()?['Holder'], item()?['ChangedBy']), ''))";
   const keys = (value) => ({ type: 'Select', inputs: { from: "@body('Get_today')?['value']", select: `@concat('<', ${kind}, '|', ${value}, '>')` } });

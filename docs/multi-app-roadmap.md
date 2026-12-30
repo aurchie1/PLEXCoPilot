@@ -79,7 +79,7 @@ Use these words in every app. Add a term here before using it in code.
 |---|---|
 | `PendingAward` | `GapComplete` to `PendingAuth`; `ReturnToRVSR` to `RVSRCorrection` |
 | `RVSRCorrection` | `CorrectionComplete` to `PendingAward` |
-| `PendingAuth` | `Authorize` to `Closed` or `PendingConcur`; `ReturnToRVSR`; `ReturnForAwardCorrection` to `AwardCorrection`; `ContinueAtAuth` to `ContinuedAtAuth` |
+| `PendingAuth` | `Authorize` to `Closed` or `PendingConcur`; `ReturnToRVSR`; `ReturnForAwardCorrection` to `AwardCorrection`; `ContinueAtAuth` to `ContinuedAtAuth` (with concurrence: to `PendingConcur`, and `ConcurApproved` then gives `ContinuedAtAuth`) |
 | `AwardCorrection` | `CorrectionComplete` to `PendingAuth` |
 | `PendingConcur` | (unassigned pool until an assistant coach requests it) `ConcurApproved` to `Closed`; `ConcurDenied` to `PendingAuth`; `ReturnToRVSR`; `ReturnForAwardCorrection` |
 | `ContinuedAtAuth`, `Closed` | End states |

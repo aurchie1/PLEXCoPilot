@@ -26,6 +26,7 @@ Flow inputs are optional, so they are passed as a record.
 - `'PLEX-PickNextClaim'.Run({text: email, text_1: displayName, text_2: "gap" | "auth"})` returns `found`, `claimId`, `assignmentId`, `bucket`, `bucketLabel`.
 - `'PLEX-TransitionStatus'.Run({text: assignmentId, text_1: card, text_2: email, boolean: requiresConcurrence, text_3: excludeReason})` returns `success`, `message`, `newStatus`, `bucket`.
 - Cards: `GapComplete`, `ReturnToRVSR`, `CorrectionComplete`, `ReturnForAwardCorrection`, `Authorize`, `ConcurApproved`, `ConcurDenied`, `ContinueAtAuth`, `ExcludeClaim`, `MarkSensitive`.
+- `Authorize` and `ContinueAtAuth` both ask whether concurrence is required (`requiresConcurrence`). A concurred continue ends as `ContinuedAtAuth` and counts as continued, not closed.
 
 Bucket labels: 1 ALS/Purple Heart/Terminal/Homeless, 2 Backlog, 3 BWN, 4 Award return, 5 Atty fee, 6 All other. The app holds them in `colBucketKey` (set in `scrHome` OnVisible).
 

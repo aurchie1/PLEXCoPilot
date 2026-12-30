@@ -3,7 +3,7 @@ Screens:
     Properties:
       Fill: =RGBA(245, 247, 250, 1)
       OnVisible: |-
-        =UpdateContext({showConcur: false, showSensitive: false});
+        =UpdateContext({showConcur: false, showSensitive: false, concurCard: "Authorize"});
         Refresh(PLEX_ClaimAssignments);
         Set(gClaim, LookUp(PLEX_ClaimAssignments, Title = gAssignmentId));
         Set(gClaimInfo, LookUp(PLEX_Claims, Title = gClaim.ClaimId));
@@ -24,7 +24,7 @@ Screens:
           Properties:
             Height: =150
             Text: |-
-              ="Bucket " & gClaim.PL_Bucket & " - " & LookUp(colBucketKey, Id = gClaim.PL_Bucket).Name & "   Status: " & gStatus & "   Rework count: " & Coalesce(gClaim.PL_reworkCount, 0) & Char(10) &
+              ="Bucket " & gClaim.PL_Bucket & " - " & LookUp(colBucketKey, Id = gClaim.PL_Bucket).Name & "   Status: " & gStatus & If(gStatus = "PendingConcur" && gClaim.PL_ContinueRequested = true, " (continue at authorization)", "") & "   Rework count: " & Coalesce(gClaim.PL_reworkCount, 0) & Char(10) &
               "Days pending: " & gClaimInfo.DaysPending & "   Date of claim: " & Text(gClaimInfo.DateOfClaim, "yyyy-mm-dd") & "   EP: " & gClaimInfo.EPCode & Char(10) &
               "Flash: " & gClaimInfo.VeteranFlash & Char(10) &
               "Special issues: " & gClaimInfo.SpecialIssues & Char(10) &
@@ -49,7 +49,7 @@ Screens:
           Properties:
             Height: =45
             OnSelect: |-
-              =UpdateContext({showConcur: true})
+              =UpdateContext({showConcur: true, concurCard: "Authorize"})
             Text: ="Authorize"
             Visible: =gStatus = "PendingAuth"
             Width: =180
@@ -120,8 +120,7 @@ Screens:
           Properties:
             Height: =45
             OnSelect: |-
-              =Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "ContinueAtAuth", text_2: gUser.Email, boolean: false, text_3: ""}));
-              If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
+              =UpdateContext({showConcur: true, concurCard: "ContinueAtAuth"})
             Text: ="Continue at authorization"
             Visible: =gStatus = "PendingAuth"
             Width: =240
@@ -181,7 +180,7 @@ Screens:
             Height: =45
             OnSelect: |-
               =UpdateContext({showConcur: false});
-              Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "Authorize", text_2: gUser.Email, boolean: true, text_3: ""}));
+              Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: concurCard, text_2: gUser.Email, boolean: true, text_3: ""}));
               If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
             Text: ="Yes, requires concurrence"
             Visible: =showConcur
@@ -194,9 +193,9 @@ Screens:
             Height: =45
             OnSelect: |-
               =UpdateContext({showConcur: false});
-              Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: "Authorize", text_2: gUser.Email, boolean: false, text_3: ""}));
+              Set(gResult, 'PLEX-TransitionStatus'.Run({text: gAssignmentId, text_1: concurCard, text_2: gUser.Email, boolean: false, text_3: ""}));
               If(gResult.success, Navigate(scrHome), Notify(gResult.message, NotificationType.Error))
-            Text: ="No, authorize and close"
+            Text: =If(concurCard = "ContinueAtAuth", "No, continue the claim", "No, authorize and close")
             Visible: =showConcur
             Width: =240
             X: =320

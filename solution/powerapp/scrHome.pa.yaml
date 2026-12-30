@@ -23,317 +23,385 @@ Screens:
           {Id: 6, Name: "All other claims"});
         Select(btnRefresh)
     Children:
-      - lblTitle:
-          Control: Label@2.5.1
+      - conPage:
+          Control: GroupContainer@1.3.0
+          Variant: AutoLayout
           Properties:
-            FontWeight: =FontWeight.Bold
-            Height: =50
-            Size: =24
-            Text: ="PLEX work queue"
-            Width: =Parent.Width - 40
-            X: =20
-            Y: =10
-      - lblUser:
-          Control: Label@2.5.1
-          Properties:
-            Height: =30
-            Text: |-
-              =gUser.FullName & If(IsBlank(gMe), "  (not in PLEX_Users, so you cannot get claims)", "") &
-              If(gGapOnly, "  |  Station is on GAP work only", "") & If(gAuthOnly, "  |  Station is on authorization work only", "")
-            Width: =Parent.Width - 40
-            X: =20
-            Y: =60
-      - galSummary:
-          Control: Gallery@2.15.0
-          Variant: Horizontal
-          Properties:
-            Height: =90
-            Items: |-
-              =Table(
-                {Name: "Station closed", Val: Text(gClosed) & " of " & gGoal, Note: Text(gContinued) & " continued at auth"},
-                {Name: "Pace target", Val: Text(gPace), Note: If(gClosed >= gPace, "+", "") & (gClosed - gPace) & " vs pace"},
-                {Name: "Time remaining", Val: Text(RoundDown(gMinutesLeft / 60, 0)) & ":" & Text(Mod(gMinutesLeft, 60), "00"), Note: "Goal by " & Text(gPaceEnd, "hh:mm")},
-                {Name: "My closed", Val: Text(gMyClosed), Note: If(gTeamClosed > 0, Text(gMyClosed / gTeamClosed, "0%"), "0%") & " of my team"},
-                {Name: "My GAPs", Val: Text(gMyGaps), Note: If(gTeamGaps > 0, Text(gMyGaps / gTeamGaps, "0%"), "0%") & " of my team"})
-            TemplatePadding: =0
-            TemplateSize: =(Parent.Width - 40) / 5
-            Width: =Parent.Width - 40
-            X: =20
-            Y: =95
+            DropShadow: =DropShadow.None
+            Height: =Parent.Height
+            LayoutAlignItems: =LayoutAlignItems.Stretch
+            LayoutDirection: =LayoutDirection.Vertical
+            LayoutGap: =8
+            LayoutOverflowY: =LayoutOverflow.Scroll
+            Width: =Parent.Width
+            X: =0
+            Y: =0
           Children:
-            - lblSummaryName:
+            - conHeader:
+                Control: GroupContainer@1.3.0
+                Variant: ManualLayout
+                Properties:
+                  DropShadow: =DropShadow.None
+                  FillPortions: =0
+                  Height: =If(Parent.Width < 900, 385, 325)
+                  LayoutMinHeight: =0
+                Children:
+                  - lblTitle:
+                      Control: Label@2.5.1
+                      Properties:
+                        FontWeight: =FontWeight.Bold
+                        Height: =50
+                        Size: =24
+                        Text: ="PLEX work queue"
+                        Width: =Parent.Width - 40
+                        X: =20
+                        Y: =10
+                  - lblUser:
+                      Control: Label@2.5.1
+                      Properties:
+                        Height: =30
+                        Text: |-
+                          =gUser.FullName & If(IsBlank(gMe), "  (not in PLEX_Users, so you cannot get claims)", "") &
+                          If(gGapOnly, "  |  Station is on GAP work only", "") & If(gAuthOnly, "  |  Station is on authorization work only", "")
+                        Width: =Parent.Width - 40
+                        X: =20
+                        Y: =60
+                  - galSummary:
+                      Control: Gallery@2.15.0
+                      Variant: Horizontal
+                      Properties:
+                        Height: =90
+                        Items: |-
+                          =Table(
+                            {Name: "Station closed", Val: Text(gClosed) & " of " & gGoal, Note: Text(gContinued) & " continued at auth"},
+                            {Name: "Pace target", Val: Text(gPace), Note: If(gClosed >= gPace, "+", "") & (gClosed - gPace) & " vs pace"},
+                            {Name: "Time remaining", Val: Text(RoundDown(gMinutesLeft / 60, 0)) & ":" & Text(Mod(gMinutesLeft, 60), "00"), Note: "Goal by " & Text(gPaceEnd, "hh:mm")},
+                            {Name: "My closed", Val: Text(gMyClosed), Note: If(gTeamClosed > 0, Text(gMyClosed / gTeamClosed, "0%"), "0%") & " of my team"},
+                            {Name: "My GAPs", Val: Text(gMyGaps), Note: If(gTeamGaps > 0, Text(gMyGaps / gTeamGaps, "0%"), "0%") & " of my team"})
+                        TemplatePadding: =0
+                        TemplateSize: =(Parent.Width - 40) / 5
+                        Width: =Parent.Width - 40
+                        X: =20
+                        Y: =95
+                      Children:
+                        - lblSummaryName:
+                            Control: Label@2.5.1
+                            Properties:
+                              Height: =24
+                              Size: =12
+                              Text: =ThisItem.Name
+                              Width: =Parent.TemplateWidth - 10
+                              X: =0
+                              Y: =0
+                        - lblSummaryValue:
+                            Control: Label@2.5.1
+                            Properties:
+                              Color: =If(ThisItem.Name = "Pace target" && gClosed < gPace, RGBA(168, 0, 0, 1), RGBA(0, 90, 170, 1))
+                              FontWeight: =FontWeight.Bold
+                              Height: =40
+                              Size: =20
+                              Text: =ThisItem.Val
+                              Width: =Parent.TemplateWidth - 10
+                              X: =0
+                              Y: =22
+                        - lblSummaryNote:
+                            Control: Label@2.5.1
+                            Properties:
+                              Height: =24
+                              Size: =11
+                              Text: =ThisItem.Note
+                              Width: =Parent.TemplateWidth - 10
+                              X: =0
+                              Y: =62
+                  - recPaceTrack:
+                      Control: Rectangle@2.3.0
+                      Properties:
+                        Fill: =RGBA(220, 224, 230, 1)
+                        Height: =10
+                        Width: =Parent.Width - 40
+                        X: =20
+                        Y: =190
+                  - recPaceActual:
+                      Control: Rectangle@2.3.0
+                      Properties:
+                        Fill: =If(gClosed >= gPace, RGBA(16, 124, 16, 1), RGBA(218, 90, 0, 1))
+                        Height: =10
+                        Width: =(Parent.Width - 40) * If(gGoal > 0, Min(1, gClosed / gGoal), 0)
+                        X: =20
+                        Y: =190
+                  - recPaceMarker:
+                      Control: Rectangle@2.3.0
+                      Properties:
+                        Fill: =RGBA(50, 49, 48, 1)
+                        Height: =20
+                        Width: =4
+                        X: =20 + (Parent.Width - 44) * If(gGoal > 0, Min(1, gPace / gGoal), 0)
+                        Y: =185
+                  - btnGap:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        DisplayMode: =If(!IsBlank(gMe) && gMe.CanGap <> false && !gAuthOnly, DisplayMode.Edit, DisplayMode.Disabled)
+                        Height: =50
+                        OnSelect: |-
+                          =IfError(
+                            Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "gap"}));
+                            If(gPick.found,
+                              Set(gAssignmentId, gPick.assignmentId);
+                              Navigate(scrClaim),
+                              Notify(If(IsBlank(gPick.bucketLabel), "No claims available", gPick.bucketLabel), NotificationType.Information)),
+                            Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
+                        Text: ="Request award (" & gOpenAward & ")"
+                        Width: =If(Parent.Width < 900, (Parent.Width - 50) / 2, (Parent.Width - 70) / 4)
+                        X: =20
+                        Y: =215
+                  - btnSelfAuth:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        DisplayMode: =If(!IsBlank(gMe) && gMe.CanGap <> false && gMe.IsSelfAuthorizer = true && !gAuthOnly, DisplayMode.Edit, DisplayMode.Disabled)
+                        Height: =50
+                        OnSelect: |-
+                          =IfError(
+                            Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "selfauth"}));
+                            If(gPick.found,
+                              Set(gAssignmentId, gPick.assignmentId);
+                              Navigate(scrClaim),
+                              Notify(If(IsBlank(gPick.bucketLabel), "No claims available", gPick.bucketLabel), NotificationType.Information)),
+                            Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
+                        Text: ="Request self-auth (" & gOpenSelfAuth & ")"
+                        Width: =btnGap.Width
+                        X: =30 + btnGap.Width
+                        Y: =215
+                  - btnAuth:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        DisplayMode: =If(!IsBlank(gMe) && gMe.CanAuth <> false && !gGapOnly, DisplayMode.Edit, DisplayMode.Disabled)
+                        Height: =50
+                        OnSelect: |-
+                          =IfError(
+                            Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "auth"}));
+                            If(gPick.found,
+                              Set(gAssignmentId, gPick.assignmentId);
+                              Navigate(scrClaim),
+                              Notify(If(IsBlank(gPick.bucketLabel), "No claims available", gPick.bucketLabel), NotificationType.Information)),
+                            Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
+                        Text: ="Request authorization (" & gOpenAuth & ")"
+                        Width: =btnGap.Width
+                        X: =If(Parent.Width < 900, 20, 40 + 2 * btnGap.Width)
+                        Y: =If(Parent.Width < 900, 275, 215)
+                  - btnConcur:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        DisplayMode: =If(!IsBlank(gMe) && gMe.IsAssistantCoach = true && !gGapOnly, DisplayMode.Edit, DisplayMode.Disabled)
+                        Height: =50
+                        OnSelect: |-
+                          =IfError(
+                            Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "concur"}));
+                            If(gPick.found,
+                              Set(gAssignmentId, gPick.assignmentId);
+                              Navigate(scrClaim),
+                              Notify(If(IsBlank(gPick.bucketLabel), "No claims available", gPick.bucketLabel), NotificationType.Information)),
+                            Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
+                        Text: ="Request concur (" & gOpenConcur & ")"
+                        Width: =btnGap.Width
+                        X: =If(Parent.Width < 900, 30 + btnGap.Width, 50 + 3 * btnGap.Width)
+                        Y: =If(Parent.Width < 900, 275, 215)
+                  - btnOpenImport:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        Height: =40
+                        OnSelect: =Navigate(scrImport)
+                        Text: ="Import work queue"
+                        Visible: =gMe.CanImport = true
+                        Width: =200
+                        X: =Parent.Width - 420
+                        Y: =If(Parent.Width < 900, 335, 275)
+                  - btnDashboard:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        Height: =40
+                        OnSelect: =Navigate(scrDashboard)
+                        Text: ="Team dashboard"
+                        Width: =180
+                        X: =Parent.Width - 200
+                        Y: =If(Parent.Width < 900, 335, 275)
+            - lblBuckets:
                 Control: Label@2.5.1
                 Properties:
-                  Height: =24
-                  Size: =12
-                  Text: =ThisItem.Name
-                  Width: =Parent.TemplateWidth - 10
-                  X: =0
-                  Y: =0
-            - lblSummaryValue:
+                  FillPortions: =0
+                  FontWeight: =FontWeight.Semibold
+                  Height: =28
+                  PaddingLeft: =20
+                  Text: ="Unassigned claims by bucket"
+            - galBuckets:
+                Control: Gallery@2.15.0
+                Variant: Vertical
+                Properties:
+                  FillPortions: =0
+                  Height: =If(Self.Width < 900, 2, 1) * 84
+                  Items: =colBucketKey
+                  LayoutMinHeight: =0
+                  ShowScrollbar: =false
+                  TemplatePadding: =0
+                  TemplateSize: =84
+                  WrapCount: =If(Self.Width < 900, 3, 6)
+                Children:
+                  - lblBucketCount:
+                      Control: Label@2.5.1
+                      Properties:
+                        Align: =Align.Center
+                        Color: =RGBA(0, 90, 170, 1)
+                        Fill: =Color.White
+                        FontWeight: =FontWeight.Bold
+                        Height: =32
+                        Size: =18
+                        Text: =Text(Coalesce(LookUp(colBuckets, PL_Bucket = ThisItem.Id).Cnt, 0))
+                        Width: =Parent.TemplateWidth - 8
+                        X: =4
+                        Y: =0
+                  - lblBucketName:
+                      Control: Label@2.5.1
+                      Properties:
+                        Align: =Align.Center
+                        Fill: =Color.White
+                        Height: =48
+                        Size: =11
+                        Text: =ThisItem.Id & ". " & ThisItem.Name
+                        Width: =Parent.TemplateWidth - 8
+                        X: =4
+                        Y: =32
+            - lblMine:
                 Control: Label@2.5.1
                 Properties:
-                  Color: =If(ThisItem.Name = "Pace target" && gClosed < gPace, RGBA(168, 0, 0, 1), RGBA(0, 90, 170, 1))
-                  FontWeight: =FontWeight.Bold
-                  Height: =40
-                  Size: =20
-                  Text: =ThisItem.Val
-                  Width: =Parent.TemplateWidth - 10
-                  X: =0
-                  Y: =22
-            - lblSummaryNote:
-                Control: Label@2.5.1
+                  FillPortions: =0
+                  FontWeight: =FontWeight.Semibold
+                  Height: =30
+                  PaddingLeft: =20
+                  Text: ="My claims (" & CountRows(colShown) & ")"
+            - galMine:
+                Control: Gallery@2.15.0
+                Variant: Vertical
                 Properties:
-                  Height: =24
-                  Size: =11
-                  Text: =ThisItem.Note
-                  Width: =Parent.TemplateWidth - 10
-                  X: =0
-                  Y: =62
-      - recPaceTrack:
-          Control: Rectangle@2.3.0
-          Properties:
-            Fill: =RGBA(220, 224, 230, 1)
-            Height: =10
-            Width: =Parent.Width - 40
-            X: =20
-            Y: =190
-      - recPaceActual:
-          Control: Rectangle@2.3.0
-          Properties:
-            Fill: =If(gClosed >= gPace, RGBA(16, 124, 16, 1), RGBA(218, 90, 0, 1))
-            Height: =10
-            Width: =(Parent.Width - 40) * If(gGoal > 0, Min(1, gClosed / gGoal), 0)
-            X: =20
-            Y: =190
-      - recPaceMarker:
-          Control: Rectangle@2.3.0
-          Properties:
-            Fill: =RGBA(50, 49, 48, 1)
-            Height: =20
-            Width: =4
-            X: =20 + (Parent.Width - 44) * If(gGoal > 0, Min(1, gPace / gGoal), 0)
-            Y: =185
-      - btnGap:
-          Control: Classic/Button@2.2.0
-          Properties:
-            DisplayMode: =If(!IsBlank(gMe) && gMe.CanGap <> false && !gAuthOnly, DisplayMode.Edit, DisplayMode.Disabled)
-            Height: =50
-            OnSelect: |-
-              =IfError(
-                Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "gap"}));
-                If(gPick.found,
-                  Set(gAssignmentId, gPick.assignmentId);
-                  Navigate(scrClaim),
-                  Notify(If(IsBlank(gPick.bucketLabel), "No claims available", gPick.bucketLabel), NotificationType.Information)),
-                Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
-            Text: ="Request award (" & gOpenAward & ")"
-            Width: =(Parent.Width - 70) / 4
-            X: =20
-            Y: =215
-      - btnSelfAuth:
-          Control: Classic/Button@2.2.0
-          Properties:
-            DisplayMode: =If(!IsBlank(gMe) && gMe.CanGap <> false && gMe.IsSelfAuthorizer = true && !gAuthOnly, DisplayMode.Edit, DisplayMode.Disabled)
-            Height: =50
-            OnSelect: |-
-              =IfError(
-                Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "selfauth"}));
-                If(gPick.found,
-                  Set(gAssignmentId, gPick.assignmentId);
-                  Navigate(scrClaim),
-                  Notify(If(IsBlank(gPick.bucketLabel), "No claims available", gPick.bucketLabel), NotificationType.Information)),
-                Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
-            Text: ="Request self-auth (" & gOpenSelfAuth & ")"
-            Width: =(Parent.Width - 70) / 4
-            X: =30 + (Parent.Width - 70) / 4
-            Y: =215
-      - btnAuth:
-          Control: Classic/Button@2.2.0
-          Properties:
-            DisplayMode: =If(!IsBlank(gMe) && gMe.CanAuth <> false && !gGapOnly, DisplayMode.Edit, DisplayMode.Disabled)
-            Height: =50
-            OnSelect: |-
-              =IfError(
-                Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "auth"}));
-                If(gPick.found,
-                  Set(gAssignmentId, gPick.assignmentId);
-                  Navigate(scrClaim),
-                  Notify(If(IsBlank(gPick.bucketLabel), "No claims available", gPick.bucketLabel), NotificationType.Information)),
-                Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
-            Text: ="Request authorization (" & gOpenAuth & ")"
-            Width: =(Parent.Width - 70) / 4
-            X: =40 + 2 * (Parent.Width - 70) / 4
-            Y: =215
-      - btnConcur:
-          Control: Classic/Button@2.2.0
-          Properties:
-            DisplayMode: =If(!IsBlank(gMe) && gMe.IsAssistantCoach = true && !gGapOnly, DisplayMode.Edit, DisplayMode.Disabled)
-            Height: =50
-            OnSelect: |-
-              =IfError(
-                Set(gPick, 'PLEX-PickNextClaim'.Run({text: gUser.Email, text_1: gUser.FullName, text_2: "concur"}));
-                If(gPick.found,
-                  Set(gAssignmentId, gPick.assignmentId);
-                  Navigate(scrClaim),
-                  Notify(If(IsBlank(gPick.bucketLabel), "No claims available", gPick.bucketLabel), NotificationType.Information)),
-                Notify("Could not get a claim. Try again. " & FirstError.Message, NotificationType.Error))
-            Text: ="Request concur (" & gOpenConcur & ")"
-            Width: =(Parent.Width - 70) / 4
-            X: =50 + 3 * (Parent.Width - 70) / 4
-            Y: =215
-      - btnOpenImport:
-          Control: Classic/Button@2.2.0
-          Properties:
-            Height: =40
-            OnSelect: =Navigate(scrImport)
-            Text: ="Import work queue"
-            Visible: =gMe.CanImport = true
-            Width: =200
-            X: =Parent.Width - 420
-            Y: =280
-      - btnDashboard:
-          Control: Classic/Button@2.2.0
-          Properties:
-            Height: =40
-            OnSelect: =Navigate(scrDashboard)
-            Text: ="Team dashboard"
-            Width: =180
-            X: =Parent.Width - 200
-            Y: =280
-      - lblMine:
-          Control: Label@2.5.1
-          Properties:
-            FontWeight: =FontWeight.Semibold
-            Height: =30
-            Text: ="My claims"
-            Width: =300
-            X: =20
-            Y: =285
-      - galMine:
-          Control: Gallery@2.15.0
-          Variant: Vertical
-          Properties:
-            Height: =Parent.Height - 560
-            Items: =Sort(Sort(Filter(colMine, !(PL_assignmentStatus.Value in ["Closed", "ContinuedAtAuth", "RVSRCorrection"] && PL_currentStatusTime < Today())), DaysAssignedToRO, SortOrder.Descending), PL_Bucket, SortOrder.Ascending)
-            TemplateSize: =60
-            Width: =Parent.Width - 40
-            X: =20
-            Y: =325
-          Children:
-            - btnMineClaim:
-                Control: Classic/Button@2.2.0
+                  FillPortions: =0
+                  Height: =Max(1, CountRows(colShown)) * If(Self.Width < 800, 90, 56) + 4
+                  Items: =colShown
+                  LayoutMinHeight: =0
+                  ShowScrollbar: =false
+                  TemplatePadding: =0
+                  TemplateSize: =If(Self.Width < 800, 90, 56)
+                Children:
+                  - btnMineClaim:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        Color: =Color.White
+                        Fill: |-
+                          =With({leased: ThisItem.PL_assignmentStatus.Value in ["PendingAward", "PendingAuth", "PendingConcur"] && ThisItem.PL_Returned <> true && !IsBlank(ThisItem.PL_LeaseStart)},
+                            With({used: If(leased, Max(0, Min(1, DateDiff(ThisItem.PL_LeaseStart, gNow, TimeUnit.Minutes) / gLease)), 0)},
+                              If(used < 0.5,
+                                RGBA(510 * used, 120 + 40 * used, 212 - 424 * used, 1),
+                                RGBA(255 - 92 * (used - 0.5), 140 - 176 * (used - 0.5), 112 * (used - 0.5), 1))))
+                        Height: =Parent.TemplateHeight - 8
+                        HoverFill: =ColorFade(Self.Fill, -15%)
+                        OnSelect: =Set(gAssignmentId, ThisItem.Title); Navigate(scrClaim)
+                        Text: |-
+                          =ThisItem.ClaimId & "   " & LookUp(colBucketKey, Id = ThisItem.PL_Bucket).Name & "   " & ThisItem.PL_assignmentStatus.Value &
+                          If(ThisItem.PL_assignmentStatus.Value in ["PendingAward", "PendingAuth", "PendingConcur"] && ThisItem.PL_Returned <> true && !IsBlank(ThisItem.PL_LeaseStart),
+                            "   " & Max(0, gLease - DateDiff(ThisItem.PL_LeaseStart, gNow, TimeUnit.Minutes)) & " min left", "")
+                        Width: =Parent.TemplateWidth - 40
+                        X: =20
+                        Y: =4
+            - conFooter:
+                Control: GroupContainer@1.3.0
+                Variant: ManualLayout
                 Properties:
-                  Height: =44
-                  OnSelect: =Set(gAssignmentId, ThisItem.Title); Navigate(scrClaim)
-                  Color: =Color.White
-                  Fill: |-
-                    =With({leased: ThisItem.PL_assignmentStatus.Value in ["PendingAward", "PendingAuth", "PendingConcur"] && ThisItem.PL_Returned <> true && !IsBlank(ThisItem.PL_LeaseStart)},
-                      With({used: If(leased, Max(0, Min(1, DateDiff(ThisItem.PL_LeaseStart, gNow, TimeUnit.Minutes) / gLease)), 0)},
-                        If(used < 0.5,
-                          RGBA(510 * used, 120 + 40 * used, 212 - 424 * used, 1),
-                          RGBA(255 - 92 * (used - 0.5), 140 - 176 * (used - 0.5), 112 * (used - 0.5), 1))))
-                  HoverFill: =ColorFade(Self.Fill, -15%)
-                  Text: |-
-                    =ThisItem.ClaimId & "   " & LookUp(colBucketKey, Id = ThisItem.PL_Bucket).Name & "   " & ThisItem.PL_assignmentStatus.Value &
-                    If(ThisItem.PL_assignmentStatus.Value in ["PendingAward", "PendingAuth", "PendingConcur"] && ThisItem.PL_Returned <> true && !IsBlank(ThisItem.PL_LeaseStart),
-                      "   " & Max(0, gLease - DateDiff(ThisItem.PL_LeaseStart, gNow, TimeUnit.Minutes)) & " min left", "")
-                  Width: =Parent.TemplateWidth - 20
-                  X: =10
-                  Y: =8
-      - lblOpen:
-          Control: Label@2.5.1
-          Properties:
-            Height: =150
-            Text: |-
-              ="Unassigned claims by bucket" & Char(10) &
-              Concat(colBucketKey As k, k.Id & "  " & k.Name & ": " & Coalesce(LookUp(colBuckets, PL_Bucket = k.Id).Cnt, 0), Char(10))
-            Width: =Parent.Width - 40
-            X: =20
-            Y: =Parent.Height - 230
-      - btnRefresh:
-          Control: Classic/Button@2.2.0
-          Properties:
-            Height: =40
-            OnSelect: |-
-              =Set(gNow, Now());
-              Refresh(PLEX_ClaimAssignments);
-              Refresh(PLEX_Stats);
-              ClearCollect(colBuckets,
-                AddColumns(
-                  GroupBy(Filter(PLEX_ClaimAssignments, PL_Excluded <> true, IsBlank(UserId)), PL_Bucket, rows),
-                  Cnt, CountRows(rows)));
-              ClearCollect(colMine, Filter(PLEX_ClaimAssignments, UserId = gUser.Email, PL_Excluded <> true));
-              Set(gStats, ParseJSON(Coalesce(LookUp(PLEX_Stats, Title = "today").StatsJson, "{""teams"":[],""users"":[]}")));
-              Set(gFresh, Text(gStats.day) = Text(Today(), "yyyy-mm-dd"));
-              ClearCollect(colTeams,
-                ForAll(Table(gStats.teams) As t,
-                  {Team: Text(t.Value.t), Gaps: If(gFresh, Value(t.Value.g), 0), Closed: If(gFresh, Value(t.Value.c), 0), Continued: If(gFresh, Value(t.Value.n), 0),
-                   SortNo: Value(Coalesce(Match(Text(t.Value.t), "\d+").FullMatch, "9999"))}));
-              With({mine: LookUp(ForAll(Table(gStats.users) As u, {Email: Text(u.Value.e), Gaps: Value(u.Value.g), Closed: Value(u.Value.c)}), Email = Lower(gUser.Email))},
-                Set(gMyGaps, If(gFresh, Coalesce(mine.Gaps, 0), 0));
-                Set(gMyClosed, If(gFresh, Coalesce(mine.Closed, 0), 0)));
-              Set(gTeamGaps, Coalesce(LookUp(colTeams, Team = gMe.Team).Gaps, 0));
-              Set(gTeamClosed, Coalesce(LookUp(colTeams, Team = gMe.Team).Closed, 0));
-              Set(gClosed, If(gFresh, Value(gStats.totals.c), 0));
-              Set(gContinued, If(gFresh, Value(gStats.totals.n), 0));
-              Set(gGapTotal, If(gFresh, Value(gStats.totals.g), 0));
-              Set(gOpenAward, Coalesce(Value(gStats.available.award), 0));
-              Set(gOpenSelfAuth, Coalesce(Value(gStats.available.selfauth), 0));
-              Set(gOpenAuth, Coalesce(Value(gStats.available.auth), 0));
-              Set(gOpenConcur, Coalesce(Value(gStats.available.concur), 0));
-              Set(gGoal, Value(Coalesce(LookUp(colConfig, Title = "StationTarget").Value, "0")));
-              Set(gPaceStart, Today() + TimeValue(Coalesce(LookUp(colConfig, Title = "PaceStartTime").Value, "06:00")));
-              Set(gPaceEnd, Today() + TimeValue(Coalesce(LookUp(colConfig, Title = "PaceGoalFinishTime").Value, "16:00")));
-              With({window: Max(1, DateDiff(gPaceStart, gPaceEnd, TimeUnit.Minutes)), past: DateDiff(gPaceStart, gNow, TimeUnit.Minutes)},
-                Set(gPace, Round(gGoal * Max(0, Min(1, past / window)), 0));
-                Set(gMinutesLeft, Max(0, Min(window, window - past))))
-            Text: ="Refresh"
-            Width: =120
-            X: =20
-            Y: =Parent.Height - 70
-      - btnOpenReports:
-          Control: Classic/Button@2.2.0
-          Properties:
-            Height: =40
-            OnSelect: =Navigate(scrReports)
-            Text: ="Reports"
-            Visible: =gIsMember
-            Width: =120
-            X: =160
-            Y: =Parent.Height - 70
-      - btnOpenAudit:
-          Control: Classic/Button@2.2.0
-          Properties:
-            Height: =40
-            OnSelect: =Navigate(scrAudit)
-            Text: ="Audit log"
-            Visible: =gIsMember
-            Width: =120
-            X: =300
-            Y: =Parent.Height - 70
-      - btnOpenConfig:
-          Control: Classic/Button@2.2.0
-          Properties:
-            Height: =40
-            OnSelect: =Navigate(scrConfig)
-            Text: ="Station configuration"
-            Visible: =gIsMember
-            Width: =200
-            X: =440
-            Y: =Parent.Height - 70
-      - btnOpenCorrections:
-          Control: Classic/Button@2.2.0
-          Properties:
-            Height: =40
-            OnSelect: =Navigate(scrCorrections)
-            Text: ="Corrections"
-            Visible: =gIsMember
-            Width: =140
-            X: =660
-            Y: =Parent.Height - 70
+                  DropShadow: =DropShadow.None
+                  FillPortions: =0
+                  Height: =60
+                  LayoutMinHeight: =0
+                Children:
+                  - btnRefresh:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        Height: =40
+                        OnSelect: |-
+                          =Set(gNow, Now());
+                          Refresh(PLEX_ClaimAssignments);
+                          Refresh(PLEX_Stats);
+                          ClearCollect(colBuckets,
+                            AddColumns(
+                              GroupBy(Filter(PLEX_ClaimAssignments, PL_Excluded <> true, IsBlank(UserId)), PL_Bucket, rows),
+                              Cnt, CountRows(rows)));
+                          ClearCollect(colMine, Filter(PLEX_ClaimAssignments, UserId = gUser.Email, PL_Excluded <> true));
+                          ClearCollect(colShown, Sort(Sort(Filter(colMine, !(PL_assignmentStatus.Value in ["Closed", "ContinuedAtAuth", "RVSRCorrection"] && PL_currentStatusTime < Today())), DaysAssignedToRO, SortOrder.Descending), PL_Bucket, SortOrder.Ascending));
+                          Set(gStats, ParseJSON(Coalesce(LookUp(PLEX_Stats, Title = "today").StatsJson, "{""teams"":[],""users"":[]}")));
+                          Set(gFresh, Text(gStats.day) = Text(Today(), "yyyy-mm-dd"));
+                          ClearCollect(colTeams,
+                            ForAll(Table(gStats.teams) As t,
+                              {Team: Text(t.Value.t), Gaps: If(gFresh, Value(t.Value.g), 0), Closed: If(gFresh, Value(t.Value.c), 0), Continued: If(gFresh, Value(t.Value.n), 0),
+                               SortNo: Value(Coalesce(Match(Text(t.Value.t), "\d+").FullMatch, "9999"))}));
+                          With({mine: LookUp(ForAll(Table(gStats.users) As u, {Email: Text(u.Value.e), Gaps: Value(u.Value.g), Closed: Value(u.Value.c)}), Email = Lower(gUser.Email))},
+                            Set(gMyGaps, If(gFresh, Coalesce(mine.Gaps, 0), 0));
+                            Set(gMyClosed, If(gFresh, Coalesce(mine.Closed, 0), 0)));
+                          Set(gTeamGaps, Coalesce(LookUp(colTeams, Team = gMe.Team).Gaps, 0));
+                          Set(gTeamClosed, Coalesce(LookUp(colTeams, Team = gMe.Team).Closed, 0));
+                          Set(gClosed, If(gFresh, Value(gStats.totals.c), 0));
+                          Set(gContinued, If(gFresh, Value(gStats.totals.n), 0));
+                          Set(gGapTotal, If(gFresh, Value(gStats.totals.g), 0));
+                          Set(gOpenAward, Coalesce(Value(gStats.available.award), 0));
+                          Set(gOpenSelfAuth, Coalesce(Value(gStats.available.selfauth), 0));
+                          Set(gOpenAuth, Coalesce(Value(gStats.available.auth), 0));
+                          Set(gOpenConcur, Coalesce(Value(gStats.available.concur), 0));
+                          Set(gGoal, Value(Coalesce(LookUp(colConfig, Title = "StationTarget").Value, "0")));
+                          Set(gPaceStart, Today() + TimeValue(Coalesce(LookUp(colConfig, Title = "PaceStartTime").Value, "06:00")));
+                          Set(gPaceEnd, Today() + TimeValue(Coalesce(LookUp(colConfig, Title = "PaceGoalFinishTime").Value, "16:00")));
+                          With({window: Max(1, DateDiff(gPaceStart, gPaceEnd, TimeUnit.Minutes)), past: DateDiff(gPaceStart, gNow, TimeUnit.Minutes)},
+                            Set(gPace, Round(gGoal * Max(0, Min(1, past / window)), 0));
+                            Set(gMinutesLeft, Max(0, Min(window, window - past))))
+                        Text: ="Refresh"
+                        Width: =(Parent.Width - 80) / 5
+                        X: =20
+                        Y: =10
+                  - btnOpenReports:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        Height: =40
+                        OnSelect: =Navigate(scrReports)
+                        Text: ="Reports"
+                        Visible: =gIsMember
+                        Width: =btnRefresh.Width
+                        X: =30 + btnRefresh.Width
+                        Y: =10
+                  - btnOpenAudit:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        Height: =40
+                        OnSelect: =Navigate(scrAudit)
+                        Text: ="Audit log"
+                        Visible: =gIsMember
+                        Width: =btnRefresh.Width
+                        X: =40 + 2 * btnRefresh.Width
+                        Y: =10
+                  - btnOpenConfig:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        Height: =40
+                        OnSelect: =Navigate(scrConfig)
+                        Text: ="Configuration"
+                        Visible: =gIsMember
+                        Width: =btnRefresh.Width
+                        X: =50 + 3 * btnRefresh.Width
+                        Y: =10
+                  - btnOpenCorrections:
+                      Control: Classic/Button@2.2.0
+                      Properties:
+                        Height: =40
+                        OnSelect: =Navigate(scrCorrections)
+                        Text: ="Corrections"
+                        Visible: =gIsMember
+                        Width: =btnRefresh.Width
+                        X: =60 + 4 * btnRefresh.Width
+                        Y: =10
       - tmrRefresh:
-          Control: Timer
+          Control: Timer@2.1.1
           Properties:
             AutoStart: =true
             Duration: =60000

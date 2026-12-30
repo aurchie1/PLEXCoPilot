@@ -350,6 +350,15 @@ test('PickNextClaim handles self-auth and concurrence requests', () => {
   go('c@x.gov', 'A3', 'ConcurApproved');
   const closed = db.PLEX_StatusHistory.at(-1);
   assert.deepEqual([closed.ToStatus, closed.CreditTo, closed.CreditTeam], ['Closed', 'a@x.gov', 'T1']);
+
+  Object.assign(claim, { PL_assignmentStatus: 'PendingAuth', UserId: 'a@x.gov' });
+  assert.equal(go('a@x.gov', 'A3', 'ContinueAtAuth').success, false);
+  go('a@x.gov', 'A3', 'ContinueAtAuth', { boolean: true });
+  assert.equal(claim.PL_assignmentStatus, 'PendingConcur');
+  pick('c@x.gov', 'concur');
+  go('c@x.gov', 'A3', 'ConcurApproved');
+  const continued = db.PLEX_StatusHistory.at(-1);
+  assert.deepEqual([continued.ToStatus, continued.CreditTo], ['ContinuedAtAuth', 'a@x.gov']);
   NOW = '2026-12-28T00:00:00Z';
 });
 

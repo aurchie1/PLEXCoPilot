@@ -129,6 +129,7 @@ Ensure-Field $l PL_Accrued Boolean
 Ensure-Field $l PL_Bucket Number -index
 Ensure-Field $l PL_LeaseStart Timestamp
 Ensure-Field $l PL_Returned Boolean
+Ensure-Field $l PL_ContinueRequested Boolean
 Ensure-Field $l PL_ImportAssignee Text
 
 # ---- PLEX_Users (roles) -------------------------------------------------------------

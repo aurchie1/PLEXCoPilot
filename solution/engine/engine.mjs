@@ -172,19 +172,21 @@ export function transition(c, card, input = {}, now = new Date().toISOString()) 
   }
   if (card === 'MarkSensitive') return markSensitive(c, input.users ?? {});
   let to;
-  if (c.status === 'PendingAuth' && card === 'Authorize') {
+  if (c.status === 'PendingAuth' && (card === 'Authorize' || card === 'ContinueAtAuth')) {
     if (typeof input.requiresConcurrence !== 'boolean') return { error: 'requiresConcurrence is required' };
-    to = input.requiresConcurrence ? 'PendingConcur' : 'Closed';
+    to = input.requiresConcurrence ? 'PendingConcur' : card === 'Authorize' ? 'Closed' : 'ContinuedAtAuth';
+  } else if (c.status === 'PendingConcur' && card === 'ConcurApproved' && c.PL_ContinueRequested) {
+    to = 'ContinuedAtAuth';
   } else {
     to = T[`${c.status}|${card}`];
   }
   if (!to) return { error: `${card} is not allowed from ${c.status}` };
-  let next = { ...c, status: to, PL_currentStatusTime: now };
+  let next = { ...c, status: to, PL_currentStatusTime: now, PL_ContinueRequested: card === 'ContinueAtAuth' };
   if (REWORK.has(to)) {
     next.PL_reworkIndicated = true;
     next.PL_reworkCount = (c.PL_reworkCount ?? 0) + 1;
   }
-  if (card === 'Authorize' && input.user) next.autherOfRecord = input.user;
+  if ((card === 'Authorize' || card === 'ContinueAtAuth') && input.user) next.autherOfRecord = input.user;
   if (card === 'GapComplete') {
     if (input.user) next.gaperOfRecord ||= input.user;
     next = keepForSelfAuth(next, input.users ?? {});
