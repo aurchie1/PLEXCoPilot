@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.15';
+const VERSION = '1.0.0.16';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -821,7 +821,7 @@ function archiveHistory() {
 function dashboardStats() {
   const zone = cfg('StationTimeZone', 'Eastern Standard Time');
   const dayStart = `convertToUtc(formatDateTime(convertFromUtc(utcNow(), ${zone}, 'yyyy-MM-ddTHH:mm:ss'), 'yyyy-MM-ddT00:00:00'), ${zone})`;
-  const kind = "if(equals(item()?['ToStatus'], 'Closed'), 'C', if(equals(item()?['ToStatus'], 'ContinuedAtAuth'), 'N', if(and(equals(item()?['ToStatus'], 'PendingAuth'), or(equals(item()?['Card'], 'GapComplete'), equals(item()?['Card'], 'ingestion'))), 'G', 'x')))";
+  const kind = "if(equals(item()?['ToStatus'], 'Closed'), 'C', if(equals(item()?['ToStatus'], 'ContinuedAtAuth'), 'N', if(and(equals(item()?['ToStatus'], 'PendingAuth'), or(equals(item()?['Card'], 'GapComplete'), and(equals(item()?['Card'], 'ingestion'), equals(item()?['FromStatus'], 'PendingAward'), not(empty(item()?['ActorTeam']))))), 'G', 'x')))";
   const team = "coalesce(item()?['CreditTeam'], item()?['ActorTeam'], '')";
   const person = "toLower(coalesce(item()?['CreditTo'], if(equals(item()?['Card'], 'ingestion'), item()?['Holder'], item()?['ChangedBy']), ''))";
   const keys = (value) => ({ type: 'Select', inputs: { from: "@body('Get_today')?['value']", select: `@concat('<', ${kind}, '|', ${value}, '>')` } });

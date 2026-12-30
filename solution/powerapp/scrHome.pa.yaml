@@ -76,8 +76,8 @@ Screens:
                             {Name: "Station closed", Val: Text(gClosed) & " of " & gGoal, Note: Text(gContinued) & " continued at auth"},
                             {Name: "Pace target", Val: Text(gPace), Note: If(gClosed >= gPace, "+", "") & (gClosed - gPace) & " vs pace"},
                             {Name: "Time remaining", Val: Text(RoundDown(gMinutesLeft / 60, 0)) & ":" & Text(Mod(gMinutesLeft, 60), "00"), Note: "Goal by " & Text(gPaceEnd, "hh:mm")},
-                            {Name: "My closed", Val: Text(gMyClosed), Note: If(gTeamClosed > 0, Text(gMyClosed / gTeamClosed, "0%"), "0%") & " of my team"},
-                            {Name: "My GAPs", Val: Text(gMyGaps), Note: If(gTeamGaps > 0, Text(gMyGaps / gTeamGaps, "0%"), "0%") & " of my team"})
+                            {Name: "My closed", Val: Text(gMyClosed), Note: If(gTeamClosed > 0, Round(100 * gMyClosed / gTeamClosed, 0), 0) & "% of my team"},
+                            {Name: "My GAPs", Val: Text(gMyGaps), Note: If(gTeamGaps > 0, Round(100 * gMyGaps / gTeamGaps, 0), 0) & "% of my team"})
                         TemplatePadding: =0
                         TemplateSize: =(Parent.Width - 40) / 5
                         Width: =Parent.Width - 40
@@ -276,7 +276,7 @@ Screens:
                   FontWeight: =FontWeight.Semibold
                   Height: =30
                   PaddingLeft: =20
-                  Text: ="My claims (" & CountRows(colShown) & ")"
+                  Text: ="My claims (" & CountRows(Filter(colShown, !(PL_assignmentStatus.Value in ["Closed", "ContinuedAtAuth"]))) & ")"
             - galMine:
                 Control: Gallery@2.15.0
                 Variant: Vertical
@@ -331,7 +331,7 @@ Screens:
                               GroupBy(Filter(PLEX_ClaimAssignments, PL_Excluded <> true, IsBlank(UserId)), PL_Bucket, rows),
                               Cnt, CountRows(rows)));
                           ClearCollect(colMine, Filter(PLEX_ClaimAssignments, UserId = gUser.Email, PL_Excluded <> true));
-                          ClearCollect(colShown, Sort(Sort(Filter(colMine, !(PL_assignmentStatus.Value in ["Closed", "ContinuedAtAuth", "RVSRCorrection"] && PL_currentStatusTime < Today())), DaysAssignedToRO, SortOrder.Descending), PL_Bucket, SortOrder.Ascending));
+                          ClearCollect(colShown, Sort(Sort(Sort(Filter(colMine, !(PL_assignmentStatus.Value in ["Closed", "ContinuedAtAuth", "RVSRCorrection"] && PL_currentStatusTime < Today())), DaysAssignedToRO, SortOrder.Descending), PL_Bucket, SortOrder.Ascending), If(PL_assignmentStatus.Value in ["Closed", "ContinuedAtAuth"], 1, 0), SortOrder.Ascending));
                           Set(gStats, ParseJSON(Coalesce(LookUp(PLEX_Stats, Title = "today").StatsJson, "{""teams"":[],""users"":[]}")));
                           Set(gFresh, Text(gStats.day) = Text(Today(), "yyyy-mm-dd"));
                           ClearCollect(colTeams,

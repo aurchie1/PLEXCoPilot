@@ -57,7 +57,7 @@ Screens:
                 Control: Label@2.5.1
                 Properties:
                   Height: =28
-                  Text: =ThisItem.Team & " = " & ThisItem.Gaps & " - " & If(gGapTotal > 0, Text(ThisItem.Gaps / gGapTotal, "0.0%"), "0.0%")
+                  Text: =ThisItem.Team & " = " & ThisItem.Gaps & " - " & If(gGapTotal > 0, Round(100 * ThisItem.Gaps / gGapTotal, 0), 0) & "%"
                   Width: =Parent.TemplateWidth - 20
                   X: =0
                   Y: =0
@@ -85,7 +85,7 @@ Screens:
                 Control: Label@2.5.1
                 Properties:
                   Height: =28
-                  Text: =ThisItem.Team & " = " & ThisItem.Closed & " - " & If(gClosed > 0, Text(ThisItem.Closed / gClosed, "0.0%"), "0.0%") & If(ThisItem.Continued > 0, "  (" & ThisItem.Continued & " continued)", "")
+                  Text: =ThisItem.Team & " = " & ThisItem.Closed & " - " & If(gClosed > 0, Round(100 * ThisItem.Closed / gClosed, 0), 0) & "%" & If(ThisItem.Continued > 0, "  (" & ThisItem.Continued & " continued)", "")
                   Width: =Parent.TemplateWidth - 20
                   X: =0
                   Y: =0

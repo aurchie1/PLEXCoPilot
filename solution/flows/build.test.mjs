@@ -373,6 +373,9 @@ test('DashboardStats counts today by team and person', () => {
       row('ConcurApproved', 'Closed', { ChangedBy: 'c@x.gov', ActorTeam: 'T2', CreditTo: 'b@x.gov', CreditTeam: 'T1' }),
       row('Authorize', 'PendingConcur'),
       row('ContinueAtAuth', 'ContinuedAtAuth'),
+      // Claims already past award when first imported were not GAPped today.
+      row('ingestion', 'PendingAuth'),
+      row('ingestion', 'PendingAuth', { FromStatus: 'PendingAward', ActorTeam: '' }),
       // 04:00 UTC is still yesterday at the station.
       row('GapComplete', 'PendingAuth', { ActionTime: '2026-12-28T04:00:00Z' }),
     ],
