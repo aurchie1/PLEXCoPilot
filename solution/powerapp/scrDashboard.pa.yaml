@@ -9,7 +9,7 @@ Screens:
             FontWeight: =FontWeight.Bold
             Height: =45
             Size: =22
-            Text: ="Team dashboard"
+            Text: ="Team dashboard [WIP] GAP numbers are not yet accurate"
             Width: =Parent.Width - 40
             X: =20
             Y: =10

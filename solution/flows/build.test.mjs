@@ -272,6 +272,35 @@ test('PickNextClaim steers self-auth GAP claims to non-authorizer self-authorize
   assert.equal(pick(nonAuth, [{ ...oldest, PL_Bucket: 5 }, { ...older, PL_Bucket: 5 }]), 'A2');
 });
 
+test('A veteran\'s claims are picked and reassigned as a group', () => {
+  const vet = (Id, extra) => assignment(Id, { VeteranKey: 'V1', ...extra });
+  const db = {
+    PLEX_Users: [user('a@x.gov'), user('b@x.gov'), user('als@x.gov', { IsALS: true })],
+    PLEX_ClaimAssignments: [
+      vet(1, { DaysAssignedToRO: 9 }),
+      vet(2),
+      vet(3, { PL_ALS: true, PL_Bucket: 1, UserId: 'other@x.gov' }),
+      vet(4, { PL_assignmentStatus: 'Closed' }),
+      assignment(5, { VeteranKey: 'V2' }),
+    ],
+  };
+  const rows = db.PLEX_ClaimAssignments;
+  const pick = (email) => run('PLEX - Pick Next Claim', db, { text: email, text_1: 'N', text_2: 'gap' });
+  const move = (toEmail) => run('PLEX - Reassign Claim', db, { text: 'A1', text_1: toEmail, text_2: 'coach@x.gov' });
+  assert.equal(pick('a@x.gov').assignmentId, 'A1');
+  assert.deepEqual(rows.map((r) => r.UserId), ['a@x.gov', 'a@x.gov', 'other@x.gov', null, null]);
+
+  assert.equal(move('a@x.gov').message, 'choose a different person');
+  assert.equal(move('b@x.gov').message, 'not qualified for claim C3');
+  assert.equal(move('als@x.gov').message, '3 claim(s) reassigned');
+  assert.deepEqual(rows.map((r) => r.UserId), ['als@x.gov', 'als@x.gov', 'als@x.gov', null, null]);
+  assert.equal(rows[0].PL_GAPerOfRecord, 'als@x.gov');
+  assert.equal(rows[0].PL_ReassignedFrom, 'a@x.gov');
+
+  Object.assign(rows[0], { UserId: null, PL_GAPerOfRecord: null });
+  assert.equal(pick('a@x.gov').assignmentId, 'A5');
+});
+
 test('TransitionStatus routes, self-auth keeps, and MarkSensitive clears unqualified people', () => {
   const db = {
     PLEX_Users: [user('g@x.gov', { IsSelfAuthorizer: true })],

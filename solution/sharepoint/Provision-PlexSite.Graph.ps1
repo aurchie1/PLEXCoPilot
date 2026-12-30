@@ -131,6 +131,9 @@ Ensure-Field $l PL_LeaseStart Timestamp
 Ensure-Field $l PL_Returned Boolean
 Ensure-Field $l PL_ContinueRequested Boolean
 Ensure-Field $l PL_ImportAssignee Text
+Ensure-Field $l PL_ReassignedFrom Text
+# The export's File Number; sensitive. Groups a veteran's claims.
+Ensure-Field $l VeteranKey Text -index
 
 # ---- PLEX_Users (roles) -------------------------------------------------------------
 $l = 'PLEX_Users'; Ensure-List $l

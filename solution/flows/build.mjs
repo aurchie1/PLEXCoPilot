@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.16';
+const VERSION = '1.0.0.17';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -129,6 +129,8 @@ function pickNextClaim() {
   const filter = [
     `'PL_Excluded ne 1 and UserId eq null and PL_Bucket ne null'`,
     `if(${selfOnly}, ' and PL_SelfAuth eq 1 and PL_assignmentStatus eq ''PendingAward''', if(${gap}, ' and (PL_assignmentStatus eq ''PendingAward'' or PL_assignmentStatus eq ''AwardCorrection'')', if(${concur}, ' and PL_assignmentStatus eq ''PendingConcur''', ' and (PL_assignmentStatus eq ''PendingAuth'' or PL_assignmentStatus eq ''AwardCorrection'')')))`,
+    // A coach's reassignment must not come back to the person it was taken from.
+    `concat(' and (PL_ReassignedFrom eq null or PL_ReassignedFrom ne ''', ${email}, ''')')`,
     // Nobody concurs on their own work.
     `if(${concur}, concat(' and (PL_GAPerOfRecord eq null or PL_GAPerOfRecord ne ''', ${email}, ''') and (PL_AuthOfRecord eq null or PL_AuthOfRecord ne ''', ${email}, ''')'), concat(' and (PL_Bucket ne 4 or ${mine('PL_GAPerOfRecord')} or ${mine('PL_AuthOfRecord')} or (PL_GAPerOfRecord eq null and PL_AuthOfRecord eq null))'))`,
     // A self-auth request must be one the GAPer can also authorize.
@@ -152,10 +154,28 @@ function pickNextClaim() {
   const keeps = `and(equals(${me}?['IsSelfAuthorizer'], true), or(not(equals(${best}?['PL_Bucket'], 5)), equals(${me}?['IsAttyFeeAuthorizer'], true)))`;
   const prefer = `if(equals(${phase}, 'gap'), if(${keeps}, if(equals(${me}?['CanAuth'], true), ' and Id eq 0', ' and PL_SelfAuth eq 1 and PL_assignmentStatus eq ''PendingAward'''), ' and (PL_SelfAuth ne 1 or PL_assignmentStatus ne ''PendingAward'')'), ' and Id eq 0')`;
   const order = '$orderby=PL_Bucket asc,DaysAssignedToRO desc,DateOfClaim asc,ClaimId asc&$top=1';
-  const record = (field, applies, value) =>
-    `@if(and(${applies}, empty(${claim}?['${field}'])), ${value},     ${claim}?['${field}'])`;
+  const record = (c, field, applies) =>
+    `@if(and(${applies}, empty(${c}?['${field}'])), triggerBody()?['text'], ${c}?['${field}'])`;
+  const pickFields = (c) => ({
+    UserId: "@triggerBody()?['text']",
+    AssignedTo: "@triggerBody()?['text_1']",
+    PL_GAPAssigned: `@if(${gap}, triggerBody()?['text'], ${c}?['PL_GAPAssigned'])`,
+    PL_AUTHAssigned: `@if(equals(${phase}, 'auth'), triggerBody()?['text'], ${c}?['PL_AUTHAssigned'])`,
+    PL_GAPerOfRecord: record(c, 'PL_GAPerOfRecord', gap),
+    PL_AuthOfRecord: record(c, 'PL_AuthOfRecord', `equals(${phase}, 'auth')`),
+    PL_LeaseStart: '@utcNow()',
+  });
+  const pickHistory = (c) => ({
+    Title: `@${c}?['Title']`,
+    ClaimId: `@${c}?['ClaimId']`,
+    FromStatus: `@${c}?['PL_assignmentStatus']`,
+    ToStatus: `@${c}?['PL_assignmentStatus']`,
+    Card: `@concat('picked ', ${phase})`,
+    ChangedBy: "@triggerBody()?['text']",
+    ...metrics(c, `${me}?['Team']`),
+  });
   const found = `not(empty(${claim}))`;
-  return {
+  const flow = {
     triggers: powerApps(
       { text: INPUT.text('userEmail'), text_1: INPUT.text('userDisplayName'), text_2: INPUT.text('phase') }),
     actions: steps({
@@ -181,30 +201,37 @@ function pickNextClaim() {
           'parameters/uri': `@concat('_api/web/lists/getbytitle(''PLEX_ClaimAssignments'')/items(', ${claim}?['Id'], ')')`,
           'parameters/headers': { Accept: 'application/json;odata=minimalmetadata' },
         }),
-        Fields: compose({
-          UserId: "@triggerBody()?['text']",
-          AssignedTo: "@triggerBody()?['text_1']",
-          PL_GAPAssigned: `@if(${gap}, triggerBody()?['text'], ${claim}?['PL_GAPAssigned'])`,
-          PL_AUTHAssigned: `@if(equals(${phase}, 'auth'), triggerBody()?['text'], ${claim}?['PL_AUTHAssigned'])`,
-          PL_GAPerOfRecord: record('PL_GAPerOfRecord', gap, "triggerBody()?['text']"),
-          PL_AuthOfRecord: record('PL_AuthOfRecord', `equals(${phase}, 'auth')`, "triggerBody()?['text']"),
-          PL_LeaseStart: '@utcNow()',
-        }),
+        Fields: compose(pickFields(claim)),
         Assign_claim: merge(`${claim}?['Id']`, "outputs('Fields')", "body('Fresh')?['odata.etag']"),
         If_known_user: when(`not(empty(${me}))`, {
           Activity: compose({ LastAction: '@utcNow()' }),
           Record_activity: touchUser(me),
         }),
-        History: compose({
-          Title: `@${claim}?['Title']`,
-          ClaimId: `@${claim}?['ClaimId']`,
-          FromStatus: `@${claim}?['PL_assignmentStatus']`,
-          ToStatus: `@${claim}?['PL_assignmentStatus']`,
-          Card: `@concat('picked ', ${phase})`,
-          ChangedBy: "@triggerBody()?['text']",
-          ...metrics(claim, `${me}?['Team']`),
-        }),
+        History: compose(pickHistory(claim)),
         Add_history: history(),
+      }),
+      // A veteran's other claims the picker qualifies for come with it, even past the caps.
+      If_siblings: when(found, {
+        Get_siblings: itemsWhere('PLEX_ClaimAssignments', `concat(outputs('Filter'), ' and VeteranKey eq ''', replace(coalesce(${claim}?['VeteranKey'], '#none'), '''', ''''''), ''' and Id ne ', string(${claim}?['Id']))`, '$top=50'),
+        Each_sibling: {
+          type: 'Foreach',
+          foreach: "@body('Get_siblings')?['value']",
+          runtimeConfiguration: { concurrency: { repetitions: 1 } },
+          actions: steps({
+            Fresh_sibling: connector('HttpRequest', {
+              dataset: SITE,
+              'parameters/method': 'GET',
+              'parameters/uri': "@concat('_api/web/lists/getbytitle(''PLEX_ClaimAssignments'')/items(', items('Each_sibling')?['Id'], ')')",
+              'parameters/headers': { Accept: 'application/json;odata=minimalmetadata' },
+            }),
+            If_free: when("empty(body('Fresh_sibling')?['UserId'])", {
+              Sibling_fields: compose(pickFields("items('Each_sibling')")),
+              Assign_sibling: merge("items('Each_sibling')?['Id']", "outputs('Sibling_fields')", "body('Fresh_sibling')?['odata.etag']"),
+              Sibling_history: compose(pickHistory("items('Each_sibling')")),
+              Add_sibling_history: sp('POST', "_api/web/lists/getbytitle('PLEX_StatusHistory')/items", "@string(outputs('Sibling_history'))"),
+            }),
+          }),
+        },
       }),
       Labels: compose(LABELS),
       Respond: respond({
@@ -214,6 +241,85 @@ function pickNextClaim() {
         bucket: ['number', `@coalesce(${claim}?['PL_Bucket'], 0)`],
         // When nothing is found this carries the reason, so the app's flow signature is unchanged.
         bucketLabel: ['string', `@if(${found}, outputs('Labels')?[string(coalesce(${claim}?['PL_Bucket'], 0))], outputs('Reason'))`],
+      }),
+    }),
+  };
+  // A sibling taken by someone else mid-run must not lose the caller the claim they already have.
+  flow.actions.Labels.runAfter = { If_siblings: ['Succeeded', 'Failed'] };
+  return flow;
+}
+
+// ---- ReassignClaim ----
+// A coach moves a claim, with the veteran's other claims at the same stage, to another person.
+function reassignClaim() {
+  const c = "outputs('Claim')";
+  const to = "outputs('To')";
+  const newEmail = `${to}?['UserEmail']`;
+  const same = (a) => `equals(toLower(coalesce(${a}, '')), toLower(coalesce(${newEmail}, 'none')))`;
+  const status = `coalesce(${c}?['PL_assignmentStatus'], 'none')`;
+  const gapSide = `contains(',PendingAward,AwardCorrection,RVSRCorrection,', concat(',', ${status}, ','))`;
+  const auth = `equals(${status}, 'PendingAuth')`;
+  const concur = `equals(${status}, 'PendingConcur')`;
+  const stage = `if(${gapSide}, ',PendingAward,AwardCorrection,RVSRCorrection,', concat(',', ${status}, ','))`;
+  const x = 'item()';
+  const qualified = `and(if(${gapSide}, not(equals(${to}?['CanGap'], false)), if(${auth}, not(equals(${to}?['CanAuth'], false)), equals(${to}?['IsAssistantCoach'], true))), ${flag(x, 'PL_ALS', to, 'IsALS')}, ${flag(x, 'PL_BWN', to, 'IsBWN')}, ${flag(x, 'PL_Accrued', to, 'IsAccrued')}, greaterOrEquals(${level(`${to}?['SensitiveLevel']`)}, ${level(`${x}?['PL_Sensitive']`)}), or(not(and(${auth}, equals(${x}?['PL_Bucket'], 5))), equals(${to}?['IsAttyFeeAuthorizer'], true)), or(not(${auth}), not(${same(`${x}?['PL_GAPerOfRecord']`)}), and(equals(${x}?['PL_SelfAuth'], true), equals(${to}?['IsSelfAuthorizer'], true))), or(not(${concur}), and(not(${same(`${x}?['PL_GAPerOfRecord']`)}), not(${same(`${x}?['PL_AuthOfRecord']`)}))))`;
+  const error = `if(empty(${c}), 'assignment not found', if(empty(${to}), 'that person is not in PLEX_Users', if(not(or(${gapSide}, ${auth}, ${concur})), 'the claim is not open for work', if(${same(`${c}?['UserId']`)}, 'choose a different person', if(greater(length(body('Unqualified')), 0), concat('not qualified for claim ', join(body('Unqualified_ids'), ', ')), '')))))`;
+  const ok = "empty(outputs('Error'))";
+  const row = "items('Each_claim')";
+  const set = (applies, field) => `@if(${applies}, ${newEmail}, ${row}?['${field}'])`;
+
+  return {
+    triggers: powerApps(
+      { text: INPUT.text('assignmentId'), text_1: INPUT.text('toEmail'), text_2: INPUT.text('userEmail') }),
+    actions: steps({
+      ...configActions(['LeaseMinutes']),
+      Get_assignment: itemsWhere('PLEX_ClaimAssignments', "concat('Title eq ''', replace(triggerBody()?['text'], '''', ''''''), '''')", '$top=1'),
+      Claim: compose("@first(body('Get_assignment')?['value'])"),
+      Get_users: items('PLEX_Users', '$top=5000'),
+      Find_to: findUser("triggerBody()?['text_1']"),
+      To: compose("@first(body('Find_to'))"),
+      Find_actor: findUser("triggerBody()?['text_2']"),
+      Get_veteran: itemsWhere('PLEX_ClaimAssignments', `if(empty(${c}?['VeteranKey']), concat('Id eq ', string(coalesce(${c}?['Id'], 0))), concat('VeteranKey eq ''', replace(coalesce(${c}?['VeteranKey'], ''), '''', ''''''), ''''))`, '$top=100'),
+      Group: where("body('Get_veteran')?['value']", `and(not(equals(item()?['PL_Excluded'], true)), contains(${stage}, concat(',', coalesce(item()?['PL_assignmentStatus'], 'none'), ',')))`),
+      Unqualified: where("body('Group')", `not(${qualified})`),
+      Unqualified_ids: { type: 'Select', inputs: { from: "@body('Unqualified')", select: "@item()?['ClaimId']" } },
+      Error: compose(`@${error}`),
+      If_allowed: when(ok, {
+        Each_claim: {
+          type: 'Foreach',
+          foreach: "@body('Group')",
+          runtimeConfiguration: { concurrency: { repetitions: 1 } },
+          actions: steps({
+            Fields: compose({
+              UserId: `@${newEmail}`,
+              AssignedTo: `@${to}?['Title']`,
+              PL_LeaseStart: '@utcNow()',
+              PL_Returned: false,
+              PL_GAPAssigned: set(gapSide, 'PL_GAPAssigned'),
+              PL_GAPerOfRecord: set(gapSide, 'PL_GAPerOfRecord'),
+              PL_AUTHAssigned: set(auth, 'PL_AUTHAssigned'),
+              PL_AuthOfRecord: set(auth, 'PL_AuthOfRecord'),
+              // Pick Next never offers the claim back to this person.
+              PL_ReassignedFrom: `@if(or(empty(${row}?['UserId']), ${same(`${row}?['UserId']`)}), ${row}?['PL_ReassignedFrom'], ${row}?['UserId'])`,
+            }),
+            Reassign: merge(`${row}?['Id']`, "outputs('Fields')"),
+            History: compose({
+              Title: `@${row}?['Title']`,
+              ClaimId: `@${row}?['ClaimId']`,
+              FromStatus: `@${row}?['PL_assignmentStatus']`,
+              ToStatus: `@${row}?['PL_assignmentStatus']`,
+              Card: 'reassigned',
+              ChangedBy: "@triggerBody()?['text_2']",
+              Reason: `@concat('to ', ${newEmail})`,
+              ...metrics(row, "first(body('Find_actor'))?['Team']"),
+            }),
+            Add_history: history(),
+          }),
+        },
+      }),
+      Respond: respond({
+        success: ['boolean', `@${ok}`],
+        message: ['string', `@if(${ok}, concat(string(length(body('Group'))), ' claim(s) reassigned'), outputs('Error'))`],
       }),
     }),
   };
@@ -310,6 +416,8 @@ function transitionStatus() {
       PL_LeaseStart: `@if(empty(${owner}), null, utcNow())`,
       PL_Returned: false,
       PL_ContinueRequested: `@equals(${card}, 'ContinueAtAuth')`,
+      // A coach's block only covers the stage it was made in.
+      PL_ReassignedFrom: null,
     }),
     Update_claim: merge(`${c}?['Id']`, "outputs('Fields')"),
     History: historyRow(to),
@@ -511,6 +619,8 @@ const QUEUE_COLUMNS = {
   Team: ['Team'],
   WorkflowPosition: ['Workflow Position'],
   DaysAssignedToRO: ['Days Assigned to RO', 'number'],
+  // Groups a veteran's claims. Sensitive: never copy it into history or exports.
+  VeteranKey: ['File Number'],
 };
 const ASSIGNEE_COLUMN = { Assignee: ['Assigned To'] };
 const QUEUE_FIELDS = [...Object.keys(QUEUE_COLUMNS), 'DateOfClaim', 'DaysPending'];
@@ -630,7 +740,7 @@ function importWorkQueue() {
         PL_assignmentStatus: null, PL_currentStatusTime: null, PL_reworkIndicated: null, PL_reworkCount: null,
         PL_Excluded: false, PL_ExcludedReason: null, PL_GAPAssigned: null, PL_AUTHAssigned: null,
         PL_GAPerOfRecord: null, PL_GappedByTeam: null, PL_AuthOfRecord: null, PL_AuthByTeam: null,
-        PL_Bucket: null, UserId: null, AssignedTo: null, PL_LeaseStart: null, PL_Returned: false,
+        PL_Bucket: null, UserId: null, AssignedTo: null, PL_LeaseStart: null, PL_Returned: false, PL_ReassignedFrom: null,
       }),
       Assignment_fields: compose(`@union(outputs('Queue_fields'), if(${reentry}, outputs('Reset'), json('{}')), outputs('Holder_fields'))`),
       Update_assignment: update('PLEX_ClaimAssignments', `${asg}?['ID']`, "outputs('Assignment_fields')"),
@@ -879,6 +989,7 @@ function dashboardStats() {
 }
 
 export const FLOWS = [
+  { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a08', name: 'PLEX - Reassign Claim', file: 'PLEXReassignClaim', body: reassignClaim() },
   { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a07', name: 'PLEX - Dashboard Stats', file: 'PLEXDashboardStats', body: dashboardStats() },
   { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a06', name: 'PLEX - Archive History', file: 'PLEXArchiveHistory', body: archiveHistory() },
   { id: '7a1c4e10-0b6d-4c8e-9f1a-2d3b5c7e9a05', name: 'PLEX - Release Stale Claims', file: 'PLEXReleaseStaleClaims', body: releaseStaleClaims() },

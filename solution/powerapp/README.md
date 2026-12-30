@@ -57,13 +57,23 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
 - `Closed`, `ContinuedAtAuth` and `RVSRCorrection` claims drop off "My claims" the day after the action. This is a display filter only; the data is unchanged. Excluded claims drop off at once. Until then `Closed` and `ContinuedAtAuth` claims sit at the bottom and are not in the "My claims" count.
 - An `RVSRCorrection` claim starts over (no status, holder or "of record") when a later import shows its phase changed back to `Awaiting Award`. If the phase never changes, it does not return.
 - Admin screens are tied to the Microsoft 365 group `5063e6b8-94be-4a54-a1cf-74f7a12303ec` (`gGroupId` in `scrHome`):
-  - Members and owners get **Reports** (`scrReports`), **Audit log** (`scrAudit`) and **Station configuration** (`scrConfig`) and **Corrections** (`scrCorrections`). Reports, audit log and corrections are placeholders. Each has a bottom bar with Home, Back and links to the others.
+  - Members and owners get **Reports** (`scrReports`), **Audit log** (`scrAudit`) and **Station configuration** (`scrConfig`) and **Corrections** (`scrCorrections`). Reports and audit log are placeholders. Each has a bottom bar with Home, Back and links to the others.
   - Only owners can edit `PLEX_Config`; members see it read only.
   - Membership is read once per session (first 999 members). Reopen the app after a change or a failed lookup.
 - Add the standard **Office 365 Groups** connector in Studio.
 - Hiding buttons is not security. On the `PLEX_Config` list, stop inheriting permissions, give the group's owners Edit and everyone else Read.
 - History rows record the actor (`ChangedBy`), `ActionTime`, `Holder`, `ActorTeam`, `Bucket`, `MinutesInStatus`, `MinutesHeld`, `LeaseMinutesLeft` (negative if overdue), `ReworkCount`, `DaysPending`, `SelfAuth` and, for releases, `Reason`. Picks and releases are logged too. Minutes are clock time, not business hours. `PLEX - Archive History` runs daily: once the list exceeds `HistoryMaxRows`, the oldest rows are saved as CSV in the `PLEX_Archive` library and then deleted (at most 2000 per run).
 - Add `PLEX_Config` as a data source and refresh `PLEX_Users` and `PLEX_ClaimAssignments` in Studio. Turn on the release and archive flows after importing the solution.
+
+## Corrections and veteran groups
+
+- `scrCorrections` (group members): search staff by name, email, team or coach; select a tile to change what work they receive (saved to `PLEX_Users`; list version history shows who). Held claims are not removed by a change.
+- Selecting a held claim lets a coach reassign it with `PLEX - Reassign Claim`, which returns `success`, `message`. Add the flow to the app.
+  - The veteran's other open claims at the same stage (GAP, authorization or concur) move with it. Closed and continued claims do not.
+  - The new person must be qualified for every moved claim. Caps are not checked.
+  - The stage's "assigned" and "of record" fields are replaced. `PL_ReassignedFrom` stops Pick Next offering the claim back to the previous holder until its status changes.
+- Claims are grouped by `VeteranKey`, the export's `File Number`, filled by the next import. Pick Next also assigns the veteran's other unassigned claims the picker qualifies for, even past the caps. Each claim is still actioned separately and keeps its own lease.
+- `File Number` can be a Social Security number. Anyone who can read `PLEX_ClaimAssignments` can see it.
 
 ## Not done yet
 
