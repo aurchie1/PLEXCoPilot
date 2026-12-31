@@ -1,33 +1,56 @@
-# PLEX Power Platform solution
+# PLEX
 
-Source for the PLEX work queue, built from [rulesv1.2.json](../buildDocuments/rulesv1.2.json) and [assignmentRulesv1.0.json](../buildDocuments/assignmentRulesv1.0.json).
+A work queue for VA rating claims at the GAP and authorization (AUTH) stages, built on GCC Power Platform with **standard connectors only**.
 
-| Piece | Path | Status |
-|---|---|---|
-| SharePoint lists | [sharepoint/Provision-PlexSite.ps1](sharepoint/Provision-PlexSite.ps1) | Written, not run |
-| Enrich flow (flags + `PL_Bucket`) | [flows/EnrichClaim.flow.json](flows/EnrichClaim.flow.json) | Design spec |
-| Pick-next-claim flow | [flows/PickNextClaim.flow.json](flows/PickNextClaim.flow.json) | Design spec |
-| Status state machine flow | [flows/TransitionStatus.flow.json](flows/TransitionStatus.flow.json) | Design spec |
-| Power App | [powerapp/README.md](powerapp/README.md) | Scaffold and Power Fx |
-| Declarative Agent | [agent/](agent/) | Created, source validation passes. Not provisioned |
+Employees request their next claim and record what they did with it. Managers monitor the station, correct assignments and review history.
 
-## How the rules map
+## Features
 
-- `PL_Bucket` (1 to 6) is computed once per claim by Enrich, first match wins, so a claim is in exactly one bucket.
-- Pick-next orders by `PL_Bucket asc, DaysAssignedToRO desc, DateOfClaim asc, ClaimId asc`.
-- Bucket 4 (`AwardCorrection`) is filtered to `PL_GAPerOfRecord` / `PL_AuthOfRecord`, and is open to anyone when both are empty.
-- Bucket 5 AUTH is filtered to `PLEX_Users.IsAttyFeeAuthorizer`. Anyone can GAP.
-- Per-bucket caps live in `PLEX_Config` (`MaxPerRequestBucket1..6`), blank until decided.
+- **Pick next claim:** GAP, self-auth, authorization and concurrence requests, assigned by priority bucket and employee qualifications. A veteran's other eligible claims are assigned together.
+- **Leases:** claims not actioned in time return to the queue.
+- **Import:** loads the work queue CSV export from the app.
+- **Dashboard:** station target, pace clock and counts by team. Teams come from the user list, so they can change at any time.
+- **Management screens:** reports, audit log, corrections and reassignment, and station configuration, shown to members of one Microsoft 365 group.
 
-## Deploy steps
+## Documentation
 
-1. Run `.\sharepoint\Provision-PlexSite.ps1` against https://dvagov.sharepoint.com/sites/PLEX.
-2. Build the flows from the specs and the app from the scaffold. `pac` is not installed here, so nothing is deployed.
-3. Add users to `PLEX_Users`.
+| For | Documents |
+|---|---|
+| Employees | [SOP](docs/employee-sop.md) ([PDF](docs/employee-sop.pdf)), [Manual](docs/employee-manual.md) ([PDF](docs/employee-manual.pdf)) |
+| Managers | [SOP](docs/manager-sop.md) ([PDF](docs/manager-sop.pdf)), [Manual](docs/manager-manual.md) ([PDF](docs/manager-manual.pdf)) |
+| Administrators | [Deployment guide](docs/deployment-guide.md) ([PDF](docs/deployment-guide.pdf)) |
+| Developers | [App behavior](solution/powerapp/README.md), [SharePoint REST API (draft)](docs/api.md), [Future multi-app design](docs/multi-app-roadmap.md) |
 
-## Open items
+## Repository layout
 
-- The agent's API plugin points at a placeholder URL in [agent/openapi/plex-flows.yaml](agent/openapi/plex-flows.yaml). Expose PickNextClaim and TransitionStatus as HTTP endpoints, set the server URL and auth, then re-run `wiqd agent add action` and provision.
-- Copilot does not support `Action.Submit`/`Action.Execute`, so the agent asks for `requiresConcurrence` and the exclude reason in chat and uses cards to display results.
-- The flow files are design specs, not importable packages.
-- Per-bucket caps.
+| Path | Contents |
+|---|---|
+| `solution/powerapp/` | Canvas app screen sources (`*.pa.yaml`) |
+| `solution/flows/build.mjs` | Source of the eight Power Automate flows (version 1.0.0.19) |
+| `solution/flows/build.test.mjs` | Flow tests against a mock SharePoint |
+| `solution/sharepoint/` | List provisioning and import scripts |
+| `solution/engine/` | Reference implementation of the assignment rules |
+| `solution/agent/` | Microsoft 365 Copilot agent (parked; needs premium flows) |
+| `buildDocuments/` | Assignment rules |
+
+`solution/flows/*.flow.json` are early design specs, not importable flows.
+
+## Build and test
+
+Requires Node.js.
+
+```powershell
+cd solution\flows
+node --test build.test.mjs ..\engine\engine.test.mjs
+node build.mjs
+```
+
+The build writes the importable solution to `solution\flows\dist\`. To provision the lists, pack the app and publish, follow the [deployment guide](docs/deployment-guide.md).
+
+## Status
+
+- Flow tests pass against a mock SharePoint. This does not prove behavior in the tenant.
+- The Reports and Audit log screens have not yet been verified in Power Apps Studio.
+- Employees need edit access to the user and claim lists, and claim data may include Social Security numbers. Review [permissions](docs/deployment-guide.md#3-permissions) and get privacy approval before rollout.
+
+Do not commit work queue exports or other CSV files: they contain personal information.
