@@ -95,8 +95,17 @@ export function compareClaims(a, b) {
 // GAP also works claims an authorizer returned for award correction.
 const PHASE_STATUSES = { gap: ['PendingAward', 'AwardCorrection'], auth: ['PendingAuth', 'AwardCorrection'] };
 
+// Orders self-auth claims within a bucket at GAP: -1 first, 0 normal, 1 last.
+function selfAuthRank(c, user, phase) {
+  if (phase !== 'gap' || !c.selfAuth || c.status !== 'PendingAward') return 0;
+  if (!user.isSelfAuthorizer || (c.PL_Bucket === 5 && !user.isAttyFeeAuthorizer)) return 1;
+  return user.canAuth === true ? 0 : -1;
+}
+
 export function pickNext(claims, user, phase) {
-  return claims.filter((c) => eligibleFor(c, user, phase)).sort(compareClaims)[0] ?? null;
+  const order = (a, b) =>
+    a.PL_Bucket - b.PL_Bucket || selfAuthRank(a, user, phase) - selfAuthRank(b, user, phase) || compareClaims(a, b);
+  return claims.filter((c) => eligibleFor(c, user, phase)).sort(order)[0] ?? null;
 }
 
 // The first assignment in a phase sets the GAPer / AUTHer of record.
@@ -107,6 +116,7 @@ export function assign(c, user, phase) {
 
 // Who holds a claim when it enters a work queue; null means up for grabs.
 function ownerFor(status, c) {
+  if (status === 'PendingConcur') return null;
   if (status === 'PendingAward') return c.gaperOfRecord || null;
   if (status === 'AwardCorrection') return c.gaperOfRecord || c.autherOfRecord || null;
   if (status === 'PendingAuth') return c.autherOfRecord || null;
@@ -162,19 +172,21 @@ export function transition(c, card, input = {}, now = new Date().toISOString()) 
   }
   if (card === 'MarkSensitive') return markSensitive(c, input.users ?? {});
   let to;
-  if (c.status === 'PendingAuth' && card === 'Authorize') {
+  if (c.status === 'PendingAuth' && (card === 'Authorize' || card === 'ContinueAtAuth')) {
     if (typeof input.requiresConcurrence !== 'boolean') return { error: 'requiresConcurrence is required' };
-    to = input.requiresConcurrence ? 'PendingConcur' : 'Closed';
+    to = input.requiresConcurrence ? 'PendingConcur' : card === 'Authorize' ? 'Closed' : 'ContinuedAtAuth';
+  } else if (c.status === 'PendingConcur' && card === 'ConcurApproved' && c.PL_ContinueRequested) {
+    to = 'ContinuedAtAuth';
   } else {
     to = T[`${c.status}|${card}`];
   }
   if (!to) return { error: `${card} is not allowed from ${c.status}` };
-  let next = { ...c, status: to, PL_currentStatusTime: now };
+  let next = { ...c, status: to, PL_currentStatusTime: now, PL_ContinueRequested: card === 'ContinueAtAuth' };
   if (REWORK.has(to)) {
     next.PL_reworkIndicated = true;
     next.PL_reworkCount = (c.PL_reworkCount ?? 0) + 1;
   }
-  if (card === 'Authorize' && input.user) next.autherOfRecord = input.user;
+  if ((card === 'Authorize' || card === 'ContinueAtAuth') && input.user) next.autherOfRecord = input.user;
   if (card === 'GapComplete') {
     if (input.user) next.gaperOfRecord ||= input.user;
     next = keepForSelfAuth(next, input.users ?? {});

@@ -1,0 +1,267 @@
+Screens:
+  scrCorrections:
+    Properties:
+      Fill: =RGBA(245, 247, 250, 1)
+      OnVisible: |-
+        =If(!gIsMember,
+          Navigate(scrHome),
+          Set(gEmp, Blank()); Set(gSel, Blank()); Set(gTo, Blank());
+          Set(gNow, Now());
+          Refresh(PLEX_ClaimAssignments);
+          Refresh(PLEX_Users);
+          Clear(colEmpClaims))
+    Children:
+      - lblCorrectionsTitle:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Bold
+            Height: =45
+            Size: =22
+            Text: ="Corrections"
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =10
+      - txtStaffSearch:
+          Control: Classic/TextInput@2.3.2
+          Properties:
+            Default: =""
+            Height: =40
+            HintText: ="Name, email, team or coach"
+            Width: =300
+            X: =20
+            Y: =60
+      - galStaff:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            Height: =Parent.Height - 190
+            Items: |-
+              =Sort(Search(PLEX_Users, txtStaffSearch.Text, Title, EmployeeName, UserEmail, SupervisorName, Team), EmployeeName, SortOrder.Ascending)
+            TemplatePadding: =0
+            TemplateSize: =58
+            Width: =300
+            X: =20
+            Y: =108
+          Children:
+            - btnStaff:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Align: =Align.Left
+                  Color: =If(ThisItem.ID = gEmp.ID, Color.White, RGBA(50, 49, 48, 1))
+                  Fill: =If(ThisItem.ID = gEmp.ID, RGBA(0, 90, 170, 1), Color.White)
+                  Height: =54
+                  OnSelect: |-
+                    =Set(gEmp, ThisItem); Set(gSel, Blank()); Set(gTo, Blank()); Set(gNow, Now()); Reset(txtAssignSearch);
+                    ClearCollect(colEmpClaims, Filter(PLEX_ClaimAssignments, UserId = gEmp.UserEmail, PL_Excluded <> true))
+                  PaddingLeft: =8
+                  Size: =12
+                  Text: |-
+                    =ThisItem.Title & Char(10) & Coalesce(ThisItem.Team, "no team") & If(IsBlank(ThisItem.SupervisorName), "", "  |  " & ThisItem.SupervisorName)
+                  Width: =Parent.TemplateWidth - 10
+                  X: =0
+                  Y: =0
+      - lblAttributes:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Semibold
+            Height: =40
+            Text: |-
+              =If(IsBlank(gEmp), "Select an employee", "Work types for " & gEmp.Title & " (select to change)")
+            Width: =Parent.Width - 810
+            X: =340
+            Y: =60
+      - galAttributes:
+          Control: Gallery@2.15.0
+          Variant: Horizontal
+          Properties:
+            Height: =150
+            Items: |-
+              =If(IsBlank(gEmp), Blank(), Table(
+                {Key: "CanGap", Name: "GAP", Val: If(gEmp.CanGap <> false, "Yes", "No")},
+                {Key: "CanAuth", Name: "Authorize", Val: If(gEmp.CanAuth <> false, "Yes", "No")},
+                {Key: "IsSelfAuthorizer", Name: "Self-auth", Val: If(gEmp.IsSelfAuthorizer = true, "Yes", "No")},
+                {Key: "IsAssistantCoach", Name: "Concur", Val: If(gEmp.IsAssistantCoach = true, "Yes", "No")},
+                {Key: "IsAttyFeeAuthorizer", Name: "Attorney fee auth", Val: If(gEmp.IsAttyFeeAuthorizer = true, "Yes", "No")},
+                {Key: "IsALS", Name: "ALS", Val: If(gEmp.IsALS = true, "Yes", "No")},
+                {Key: "IsBWN", Name: "Blue Water Navy", Val: If(gEmp.IsBWN = true, "Yes", "No")},
+                {Key: "IsAccrued", Name: "Accrued", Val: If(gEmp.IsAccrued = true, "Yes", "No")},
+                {Key: "SensitiveLevel", Name: "Sensitive level", Val: Coalesce(gEmp.SensitiveLevel.Value, "0")}))
+            TemplatePadding: =0
+            TemplateSize: =130
+            Width: =Parent.Width - 810
+            X: =340
+            Y: =108
+          Children:
+            - btnAttribute:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Color: =If(ThisItem.Val in ["No", "0"], RGBA(50, 49, 48, 1), Color.White)
+                  Fill: =If(ThisItem.Val in ["No", "0"], RGBA(220, 224, 230, 1), RGBA(0, 90, 170, 1))
+                  Height: =120
+                  OnSelect: |-
+                    =IfError(
+                      Switch(ThisItem.Key,
+                        "CanGap", Patch(PLEX_Users, gEmp, {CanGap: ThisItem.Val = "No"}),
+                        "CanAuth", Patch(PLEX_Users, gEmp, {CanAuth: ThisItem.Val = "No"}),
+                        "IsSelfAuthorizer", Patch(PLEX_Users, gEmp, {IsSelfAuthorizer: ThisItem.Val = "No"}),
+                        "IsAssistantCoach", Patch(PLEX_Users, gEmp, {IsAssistantCoach: ThisItem.Val = "No"}),
+                        "IsAttyFeeAuthorizer", Patch(PLEX_Users, gEmp, {IsAttyFeeAuthorizer: ThisItem.Val = "No"}),
+                        "IsALS", Patch(PLEX_Users, gEmp, {IsALS: ThisItem.Val = "No"}),
+                        "IsBWN", Patch(PLEX_Users, gEmp, {IsBWN: ThisItem.Val = "No"}),
+                        "IsAccrued", Patch(PLEX_Users, gEmp, {IsAccrued: ThisItem.Val = "No"}),
+                        "SensitiveLevel", Patch(PLEX_Users, gEmp, {SensitiveLevel: {Value: Switch(ThisItem.Val, "0", "6", "6", "7", "0")}}));
+                      Set(gEmp, LookUp(PLEX_Users, ID = gEmp.ID)),
+                      Notify("Could not save the change.", NotificationType.Error))
+                  Size: =13
+                  Text: =ThisItem.Name & Char(10) & ThisItem.Val
+                  Width: =Parent.TemplateWidth - 10
+                  X: =0
+                  Y: =5
+      - lblAttributesNote:
+          Control: Label@2.5.1
+          Properties:
+            Height: =60
+            Size: =11
+            Text: |-
+              ="Changes apply to the next request. Claims already held are not removed; reassign them here."
+            Visible: =!IsBlank(gEmp)
+            Width: =Parent.Width - 810
+            X: =340
+            Y: =262
+      - lblEmpClaims:
+          Control: Label@2.5.1
+          Properties:
+            FontWeight: =FontWeight.Semibold
+            Height: =40
+            Text: ="Assigned claims (select to reassign)"
+            Width: =430
+            X: =Parent.Width - 450
+            Y: =60
+      - galEmpClaims:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            Height: =If(IsBlank(gSel), Parent.Height - 190, 200)
+            Items: |-
+              =Sort(Filter(colEmpClaims, !(PL_assignmentStatus.Value in ["Closed", "ContinuedAtAuth"])), VeteranKey)
+            TemplatePadding: =0
+            TemplateSize: =64
+            Width: =430
+            X: =Parent.Width - 450
+            Y: =108
+          Children:
+            - btnEmpClaim:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Align: =Align.Left
+                  Color: =RGBA(50, 49, 48, 1)
+                  Fill: =If(ThisItem.ID = gSel.ID, RGBA(199, 224, 244, 1), Color.White)
+                  Height: =60
+                  OnSelect: =Set(gSel, ThisItem); Set(gTo, Blank()); Reset(txtAssignSearch)
+                  PaddingLeft: =8
+                  Size: =12
+                  Text: |-
+                    =ThisItem.ClaimId & "   " & LookUp(colBucketKey, Id = ThisItem.PL_Bucket).Name & Char(10) & ThisItem.PL_assignmentStatus.Value &
+                    If(IsBlank(ThisItem.PL_LeaseStart), "", "   " & Max(0, gLease - DateDiff(ThisItem.PL_LeaseStart, gNow, TimeUnit.Minutes)) & " min left") &
+                    If(!IsBlank(ThisItem.VeteranKey) && CountRows(Filter(colEmpClaims, VeteranKey = ThisItem.VeteranKey)) > 1, "   (same veteran)", "")
+                  Width: =Parent.TemplateWidth - 10
+                  X: =0
+                  Y: =0
+      - lblReassign:
+          Control: Label@2.5.1
+          Properties:
+            Height: =70
+            Size: =12
+            Text: |-
+              ="Reassign " & gSel.ClaimId & " and this veteran's other claims at the same stage to:" &
+              If(IsBlank(gSel.VeteranKey), "", Char(10) & "Open: " & Concat(Filter(PLEX_ClaimAssignments, VeteranKey = gSel.VeteranKey), ClaimId, ", "))
+            Visible: =!IsBlank(gSel)
+            Width: =430
+            X: =Parent.Width - 450
+            Y: =312
+      - txtAssignSearch:
+          Control: Classic/TextInput@2.3.2
+          Properties:
+            Default: =""
+            Height: =36
+            HintText: ="Search name, email, team or coach"
+            Visible: =!IsBlank(gSel)
+            Width: =430
+            X: =Parent.Width - 450
+            Y: =385
+      - galAssignTo:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            Height: =Parent.Height - 557
+            Items: |-
+              =Sort(Filter(Search(PLEX_Users, txtAssignSearch.Text, Title, EmployeeName, UserEmail, SupervisorName, Team), !IsBlank(UserEmail), ID <> gEmp.ID), EmployeeName, SortOrder.Ascending)
+            TemplatePadding: =0
+            TemplateSize: =36
+            Visible: =!IsBlank(gSel)
+            Width: =430
+            X: =Parent.Width - 450
+            Y: =427
+          Children:
+            - btnAssignTo:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Align: =Align.Left
+                  Color: =If(ThisItem.ID = gTo.ID, Color.White, RGBA(50, 49, 48, 1))
+                  Fill: =If(ThisItem.ID = gTo.ID, RGBA(0, 90, 170, 1), Color.White)
+                  Height: =32
+                  OnSelect: =Set(gTo, ThisItem)
+                  PaddingLeft: =8
+                  Size: =12
+                  Text: =ThisItem.Title & "  |  " & ThisItem.Team
+                  Width: =Parent.TemplateWidth - 10
+                  X: =0
+                  Y: =0
+      - btnReassign:
+          Control: Classic/Button@2.2.0
+          Properties:
+            DisplayMode: =If(IsBlank(gTo), DisplayMode.Disabled, DisplayMode.Edit)
+            Height: =40
+            OnSelect: |-
+              =IfError(
+                Set(gMove, 'PLEX-ReassignClaim'.Run({text: gSel.Title, text_1: gTo.UserEmail, text_2: gUser.Email}));
+                Notify(gMove.message, If(gMove.success, NotificationType.Success, NotificationType.Error));
+                If(gMove.success,
+                  Set(gSel, Blank()); Set(gTo, Blank()); Set(gNow, Now());
+                  Refresh(PLEX_ClaimAssignments);
+                  ClearCollect(colEmpClaims, Filter(PLEX_ClaimAssignments, UserId = gEmp.UserEmail, PL_Excluded <> true))),
+                Notify("The claim could not be reassigned.", NotificationType.Error))
+            Text: =If(IsBlank(gTo), "Choose a person", "Reassign to " & gTo.Title)
+            Visible: =!IsBlank(gSel)
+            Width: =430
+            X: =Parent.Width - 450
+            Y: =Parent.Height - 122
+      - galCorrectionsNav:
+          Control: Gallery@2.15.0
+          Variant: Horizontal
+          Properties:
+            Height: =50
+            Items: =["Home", "Back", "Reports", "Audit log", "Corrections", "Station config"]
+            TemplatePadding: =0
+            TemplateSize: =150
+            Width: =Parent.Width - 40
+            X: =20
+            Y: =Parent.Height - 70
+          Children:
+            - btnCorrectionsNav:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  DisplayMode: =If(ThisItem.Value = "Corrections", DisplayMode.Disabled, DisplayMode.Edit)
+                  Height: =40
+                  OnSelect: |-
+                    =Switch(ThisItem.Value,
+                      "Home", Navigate(scrHome),
+                      "Back", Back(),
+                      "Reports", Navigate(scrReports),
+                      "Audit log", Navigate(scrAudit),
+                      "Corrections", Navigate(scrCorrections),
+                      "Station config", Navigate(scrConfig))
+                  Text: =ThisItem.Value
+                  Width: =Parent.TemplateWidth - 10
+                  X: =0
+                  Y: =5

@@ -129,7 +129,11 @@ Ensure-Field $l PL_Accrued Boolean
 Ensure-Field $l PL_Bucket Number -index
 Ensure-Field $l PL_LeaseStart Timestamp
 Ensure-Field $l PL_Returned Boolean
+Ensure-Field $l PL_ContinueRequested Boolean
 Ensure-Field $l PL_ImportAssignee Text
+Ensure-Field $l PL_ReassignedFrom Text
+# The export's File Number; sensitive. Groups a veteran's claims.
+Ensure-Field $l VeteranKey Text -index
 
 # ---- PLEX_Users (roles) -------------------------------------------------------------
 $l = 'PLEX_Users'; Ensure-List $l
@@ -146,7 +150,7 @@ Ensure-Field $l IsAccrued Boolean
 Ensure-Field $l EmployeeName Text
 Ensure-Field $l SupervisorName Text
 Ensure-Field $l CanImport Boolean
-Ensure-Field $l IsPowerUser Boolean
+Ensure-Field $l IsAssistantCoach Boolean
 Ensure-Field $l LastAction Timestamp
 # Only needed when the export's "Assigned To" does not match first.last of the email.
 Ensure-Field $l ExportName Text
@@ -167,6 +171,7 @@ $config = [ordered]@{
     HeartbeatStart     = '14:30'
     HeartbeatMinutes   = '30'
     StationTarget      = '0'
+    PaceStartTime      = '06:00'
     PaceGoalFinishTime = '16:00'
     GapWorkOnly        = 'No'
     AuthWorkOnly       = 'No'
@@ -204,8 +209,28 @@ Ensure-Field $l ClaimId Text -index
 Ensure-Field $l FromStatus Text
 Ensure-Field $l ToStatus Text
 Ensure-Field $l Card Text
-Ensure-Field $l ChangedBy Text
-Ensure-Field $l ActionTime Timestamp
+Ensure-Field $l ChangedBy Text -index
+Ensure-Field $l ActionTime Timestamp -index
+# Performance measures; minutes are as of the action.
+Ensure-Field $l Holder Text
+Ensure-Field $l ActorTeam Text
+Ensure-Field $l Bucket Number
+Ensure-Field $l MinutesInStatus Number
+Ensure-Field $l MinutesHeld Number
+Ensure-Field $l LeaseMinutesLeft Number
+Ensure-Field $l ReworkCount Number
+Ensure-Field $l DaysPending Number
+Ensure-Field $l SelfAuth Boolean
+Ensure-Field $l Reason Text
+Ensure-Field $l CreditTo Text
+Ensure-Field $l CreditTeam Text
+
+# ---- PLEX_Stats (one row of dashboard counts, written by the stats flow) ------------
+$l = 'PLEX_Stats'; Ensure-List $l
+Ensure-Field $l StatsJson Note
+# Daily report rows (Title d-yyyymmdd).
+Ensure-Field $l DayKey Number -index
+Ensure-Field $l Inventory Note
 
 # Older history rows are moved here as CSV files.
 Ensure-List 'PLEX_Archive' 'documentLibrary'

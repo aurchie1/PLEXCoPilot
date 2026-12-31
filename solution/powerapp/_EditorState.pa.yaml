@@ -1,7 +1,11 @@
 EditorState:
   ScreensOrder:
     - scrHome
+    - scrDashboard
     - scrClaim
     - scrExclude
     - scrImport
     - scrConfig
+    - scrReports
+    - scrAudit
+    - scrCorrections
