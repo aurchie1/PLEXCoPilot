@@ -51,6 +51,6 @@ The build writes the importable solution to `solution\flows\dist\`. To provision
 
 - Flow tests pass against a mock SharePoint. This does not prove behavior in the tenant.
 - The Reports and Audit log screens have not yet been verified in Power Apps Studio.
-- Employees need edit access to the user and claim lists, and claim data may include Social Security numbers. Review [permissions](docs/deployment-guide.md#3-permissions) and get privacy approval before rollout.
+- Employees need edit access to the user and claim lists, and claim data may include Social Security numbers. Review [permissions](docs/deployment-guide.md#3-permissions).
 
 Do not commit work queue exports or other CSV files: they contain personal information.
