@@ -57,7 +57,7 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
 - `Closed`, `ContinuedAtAuth` and `RVSRCorrection` claims drop off "My claims" the day after the action. This is a display filter only; the data is unchanged. Excluded claims drop off at once. Until then `Closed` and `ContinuedAtAuth` claims sit at the bottom and are not in the "My claims" count.
 - An `RVSRCorrection` claim starts over (no status, holder or "of record") when a later import shows its phase changed back to `Awaiting Award`. If the phase never changes, it does not return.
 - Admin screens are tied to the Microsoft 365 group `5063e6b8-94be-4a54-a1cf-74f7a12303ec` (`gGroupId` in `scrHome`):
-  - Members and owners get **Reports** (`scrReports`), **Audit log** (`scrAudit`) and **Station configuration** (`scrConfig`) and **Corrections** (`scrCorrections`). Reports and audit log are placeholders. Each has a bottom bar with Home, Back and links to the others.
+  - Members and owners get **Reports** (`scrReports`), **Audit log** (`scrAudit`) and **Station configuration** (`scrConfig`) and **Corrections** (`scrCorrections`). Each has a bottom bar with Home, Back and links to the others.
   - Only owners can edit `PLEX_Config`; members see it read only.
   - Membership is read once per session (first 999 members). Reopen the app after a change or a failed lookup.
 - Add the standard **Office 365 Groups** connector in Studio.
@@ -74,6 +74,14 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
   - The stage's "assigned" and "of record" fields are replaced. `PL_ReassignedFrom` stops Pick Next offering the claim back to the previous holder until its status changes.
 - Claims are grouped by `VeteranKey`, the export's `File Number`, filled by the next import. Pick Next also assigns the veteran's other unassigned claims the picker qualifies for, even past the caps. With **self-auth**, the first claim must be self-auth, but the veteran's other GAP claims come too, in case one is mislabeled in the source data. Each claim is still actioned separately and keeps its own lease.
 - `File Number` can be a Social Security number. Anyone who can read `PLEX_ClaimAssignments` can see it.
+
+## Reports and audit log
+
+Both are for group members. Add `PLEX_Stats` and `PLEX_StatusHistory` as data sources.
+
+- The stats flow also keeps one `PLEX_Stats` row per day (`d-yyyymmdd`): actions as type, employee, team, minutes held and days pending, plus a count list of open claims. No claim or veteran data. Reports cover only days since this version was turned on; the history list is trimmed, so reports read these rows instead.
+- `scrReports`: Today, 7 days, 30 days or custom dates; tiles for EP Complete, claims per minute still needed, backlog, inventory and lease returns; tables for employees, teams, timeliness, rework and returns (RVSR, award, exclusions, reassigned), backlog (completions over `BacklogDays`) and current inventory by age. Refreshes every minute.
+- `scrAudit`: search recent history by claim ID, by person, or for everyone matching a team or coach search (first 25 people, 100 actions each). Shows at most 500 rows per search. Older history is in `PLEX_Archive`.
 
 ## Not done yet
 

@@ -228,6 +228,9 @@ Ensure-Field $l CreditTeam Text
 # ---- PLEX_Stats (one row of dashboard counts, written by the stats flow) ------------
 $l = 'PLEX_Stats'; Ensure-List $l
 Ensure-Field $l StatsJson Note
+# Daily report rows (Title d-yyyymmdd).
+Ensure-Field $l DayKey Number -index
+Ensure-Field $l Inventory Note
 
 # Older history rows are moved here as CSV files.
 Ensure-List 'PLEX_Archive' 'documentLibrary'

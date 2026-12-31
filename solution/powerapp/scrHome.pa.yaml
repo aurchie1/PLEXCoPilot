@@ -73,7 +73,7 @@ Screens:
                         Height: =90
                         Items: |-
                           =Table(
-                            {Name: "Station closed", Val: Text(gClosed) & " of " & gGoal, Note: Text(gContinued) & " continued at auth"},
+                            {Name: "EP Complete", Val: Text(gClosed) & " of " & gGoal, Note: Text(gContinued) & " continued at auth"},
                             {Name: "Pace target", Val: Text(gPace), Note: If(gClosed >= gPace, "+", "") & (gClosed - gPace) & " vs pace"},
                             {Name: "Time remaining", Val: Text(RoundDown(gMinutesLeft / 60, 0)) & ":" & Text(Mod(gMinutesLeft, 60), "00"), Note: "Goal by " & Text(gPaceEnd, "hh:mm")},
                             {Name: "My closed", Val: Text(gMyClosed), Note: If(gTeamClosed > 0, Round(100 * gMyClosed / gTeamClosed, 0), 0) & "% of my team"},

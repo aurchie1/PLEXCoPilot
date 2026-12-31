@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.18';
+const VERSION = '1.0.0.19';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -942,13 +942,18 @@ function dashboardStats() {
   const open = (name, condition) => ({ [name]: where("body('Get_open')?['value']", `and(not(equals(item()?['PL_Excluded'], true)), ${condition})`) });
   const status = (s) => `equals(item()?['PL_assignmentStatus'], '${s}')`;
   const email = "toLower(coalesce(item()?['UserEmail'], ''))";
+  // G gap, C closed, N continued, R RVSR return, A award return, E exclusion, L lease return, P pick, M reassigned.
+  const card = "coalesce(item()?['Card'], '')";
+  const is = (value) => `equals(${card}, '${value}')`;
+  const eventKind = `if(not(equals(${kind}, 'x')), ${kind}, if(${is('ReturnToRVSR')}, 'R', if(${is('ReturnForAwardCorrection')}, 'A', if(${is('ExcludeClaim')}, 'E', if(${is('released')}, 'L', if(startsWith(${card}, 'picked'), 'P', if(${is('reassigned')}, 'M', 'x')))))))`;
+  const eventPerson = `if(${is('released')}, toLower(coalesce(item()?['Holder'], '')), ${person})`;
 
   return {
     triggers: { Every_5_minutes: { type: 'Recurrence', recurrence: { frequency: 'Minute', interval: 5 } } },
     actions: steps({
       ...configActions(['StationTimeZone']),
       Day_start: compose(`@${dayStart}`),
-      Get_today: itemsWhere('PLEX_StatusHistory', `concat('ActionTime ge datetime''', formatDateTime(outputs('Day_start'), 'yyyy-MM-ddTHH:mm:ssZ'), ''' and (Card eq ''GapComplete'' or Card eq ''Authorize'' or Card eq ''ConcurApproved'' or Card eq ''ContinueAtAuth'' or Card eq ''ingestion'')')`, '$top=5000'),
+      Get_today: itemsWhere('PLEX_StatusHistory', `concat('ActionTime ge datetime''', formatDateTime(outputs('Day_start'), 'yyyy-MM-ddTHH:mm:ssZ'), '''')`, '$top=5000'),
       Get_users: items('PLEX_Users', '$top=5000'),
       Get_open: itemsWhere('PLEX_ClaimAssignments', "'UserId eq null and PL_Bucket ne null'", '$top=5000'),
       Team_keys: keys(team),
@@ -978,8 +983,30 @@ function dashboardStats() {
         teams: "@body('Teams')",
         users: "@body('People')",
       }),
+      // One row per day keeps report data after the history list is trimmed.
+      // Each event is kind|person|team|minutes held|days pending, with no claim or veteran details.
+      Events: { type: 'Select', inputs: { from: "@body('Get_today')?['value']", select: `@concat(${eventKind}, '|', ${eventPerson}, '|', ${team}, '|', string(coalesce(item()?['MinutesHeld'], '')), '|', string(coalesce(item()?['DaysPending'], '')))` } },
+      Report_events: where("body('Events')", "not(startsWith(item(), 'x|'))"),
+      Get_inventory: itemsWhere('PLEX_ClaimAssignments', "'PL_assignmentStatus eq ''PendingAward'' or PL_assignmentStatus eq ''PendingAuth'' or PL_assignmentStatus eq ''AwardCorrection'' or PL_assignmentStatus eq ''RVSRCorrection'' or PL_assignmentStatus eq ''PendingConcur'''", '$top=5000'),
+      Counted: where("body('Get_inventory')?['value']", "not(equals(item()?['PL_Excluded'], true))"),
+      // bucket|days pending|backlog|held
+      Inventory: { type: 'Select', inputs: { from: "@body('Counted')", select: "@concat(string(coalesce(item()?['PL_Bucket'], 6)), '|', string(coalesce(item()?['DaysPending'], 0)), '|', if(equals(item()?['PL_Backlog'], true), '1', '0'), '|', if(empty(item()?['UserId']), '0', '1'))" } },
+      Day_key: compose(`@int(formatDateTime(convertFromUtc(utcNow(), ${zone}, 'yyyy-MM-ddTHH:mm:ss'), 'yyyyMMdd'))`),
+      Day_row: compose({
+        Title: "@concat('d-', string(outputs('Day_key')))",
+        DayKey: "@outputs('Day_key')",
+        StatsJson: "@join(body('Report_events'), '~')",
+        Inventory: "@join(body('Inventory'), '~')",
+      }),
+      Get_day: itemsWhere('PLEX_Stats', "concat('DayKey eq ', string(outputs('Day_key')))", '$top=1'),
+      If_new_day: when("equals(length(body('Get_day')?['value']), 0)", {
+        Add_day: sp('POST', "_api/web/lists/getbytitle('PLEX_Stats')/items", "@string(outputs('Day_row'))"),
+      }),
+      If_day_exists: when("greater(length(body('Get_day')?['value']), 0)", {
+        Save_day: sp('POST', "@concat('_api/web/lists/getbytitle(''PLEX_Stats'')/items(', first(body('Get_day')?['value'])?['Id'], ')')", "@string(outputs('Day_row'))", true),
+      }),
       Row: compose({ Title: 'today', StatsJson: "@string(outputs('Stats'))" }),
-      Get_stats: items('PLEX_Stats', '$top=1'),
+      Get_stats: itemsWhere('PLEX_Stats', "'Title eq ''today'''", '$top=1'),
       If_new: when("equals(length(body('Get_stats')?['value']), 0)", {
         Add_stats: sp('POST', "_api/web/lists/getbytitle('PLEX_Stats')/items", "@string(outputs('Row'))"),
       }),

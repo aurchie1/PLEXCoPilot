@@ -110,6 +110,7 @@ const FN = {
     'yyyy-MM-ddT00:00:00': `${s.slice(0, 10)}T00:00:00`,
     'yyyy-MM-ddTHH:mm:ssZ': `${s.slice(0, 19)}Z`,
     'yyyy-MM-dd': s.slice(0, 10),
+    'yyyyMMdd': s.slice(0, 10).replaceAll('-', ''),
   })[format] ?? s.replace(/[-:]/g, '').replace('T', '_').slice(0, 15),
   encodeUriComponent: encodeURIComponent,
   decodeUriComponent: decodeURIComponent,
@@ -429,12 +430,39 @@ test('DashboardStats counts today by team and person', () => {
   };
   run('PLEX - Dashboard Stats', db, {});
   run('PLEX - Dashboard Stats', db, {});
-  assert.equal(db.PLEX_Stats.length, 1);
-  const stats = JSON.parse(db.PLEX_Stats[0].StatsJson);
+  assert.equal(db.PLEX_Stats.length, 2);
+  const stats = JSON.parse(db.PLEX_Stats.find((r) => r.Title === 'today').StatsJson);
   assert.deepEqual(stats.totals, { g: 1, c: 2, n: 1 });
   assert.deepEqual(stats.available, { award: 1, selfauth: 1, auth: 0, concur: 1 });
   assert.deepEqual(stats.teams, [{ t: 'T1', g: 1, c: 2, n: 1 }, { t: 'T2', g: 0, c: 0, n: 0 }]);
   assert.deepEqual(stats.users.map((u) => [u.g, u.c]), [[1, 1], [0, 1], [0, 0]]);
+  NOW = '2026-12-28T00:00:00Z';
+});
+
+test('DashboardStats keeps one report row per day with all actions and open inventory', () => {
+  NOW = '2026-12-28T18:00:00Z';
+  const row = (Card, extra) => ({ Card, ToStatus: 'PendingAward', ActionTime: '2026-12-28T15:00:00Z', ChangedBy: 'A@x.gov', ActorTeam: 'T1', ...extra });
+  const db = {
+    PLEX_Users: [user('a@x.gov')],
+    PLEX_StatusHistory: [
+      row('GapComplete', { ToStatus: 'PendingAuth', MinutesHeld: 12, DaysPending: 130 }),
+      row('released', { ChangedBy: 'PLEX - Release Stale Claims', Holder: 'b@x.gov', ActorTeam: 'T2', MinutesHeld: 61 }),
+      row('ReturnToRVSR'),
+      row('reentry'),
+    ],
+    PLEX_ClaimAssignments: [
+      assignment(1, { PL_Bucket: 2, DaysPending: 140, PL_Backlog: true }),
+      assignment(2, { PL_assignmentStatus: 'Closed' }),
+      assignment(3, { PL_Excluded: true }),
+    ],
+  };
+  run('PLEX - Dashboard Stats', db, {});
+  run('PLEX - Dashboard Stats', db, {});
+  const days = db.PLEX_Stats.filter((r) => r.DayKey);
+  assert.equal(days.length, 1);
+  assert.deepEqual([days[0].Title, days[0].DayKey], ['d-20261228', 20261228]);
+  assert.deepEqual(days[0].StatsJson.split('~'), ['G|a@x.gov|T1|12|130', 'L|b@x.gov|T2|61|', 'R|a@x.gov|T1||']);
+  assert.equal(days[0].Inventory, '2|140|1|0');
   NOW = '2026-12-28T00:00:00Z';
 });
 

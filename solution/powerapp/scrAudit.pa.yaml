@@ -2,7 +2,11 @@ Screens:
   scrAudit:
     Properties:
       Fill: =RGBA(245, 247, 250, 1)
-      OnVisible: =If(!gIsMember, Navigate(scrHome))
+      OnVisible: |-
+        =If(!gIsMember,
+          Navigate(scrHome),
+          Clear(colAudit);
+          Set(gAudTitle, "Search by claim ID, or choose a person"))
     Children:
       - lblAuditTitle:
           Control: Label@2.5.1
@@ -11,17 +15,139 @@ Screens:
             Height: =45
             Size: =22
             Text: ="Audit log"
-            Width: =Parent.Width - 40
+            Width: =300
             X: =20
             Y: =10
-      - lblAuditSoon:
-          Control: Label@2.5.1
+      - txtAudSearch:
+          Control: Classic/TextInput@2.3.2
           Properties:
+            Default: =""
             Height: =40
-            Text: ="Coming soon."
-            Width: =Parent.Width - 40
+            HintText: ="Name, email, team or coach"
+            Width: =280
             X: =20
             Y: =60
+      - btnAudGroup:
+          Control: Classic/Button@2.2.0
+          Properties:
+            DisplayMode: =If(IsBlank(txtAudSearch.Text), DisplayMode.Disabled, DisplayMode.Edit)
+            Height: =36
+            OnSelect: |-
+              =Clear(colAuditRaw);
+              ForAll(FirstN(Filter(Search(PLEX_Users, txtAudSearch.Text, Title, EmployeeName, UserEmail, SupervisorName, Team), !IsBlank(UserEmail)), 25) As s,
+                Collect(colAuditRaw, FirstN(Sort(Filter(PLEX_StatusHistory, ChangedBy = s.UserEmail || Holder = s.UserEmail || CreditTo = s.UserEmail), ActionTime, SortOrder.Descending), 100)));
+              ClearCollect(colAudit, ForAll(Distinct(colAuditRaw, ID) As i, LookUp(colAuditRaw, ID = i.Value)));
+              Set(gAudTitle, "Everyone matching """ & txtAudSearch.Text & """ (first 25 people, 100 actions each)")
+            Size: =12
+            Text: ="Show everyone listed"
+            Width: =280
+            X: =20
+            Y: =106
+      - galAudStaff:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            Height: =Parent.Height - 230
+            Items: |-
+              =Sort(Search(PLEX_Users, txtAudSearch.Text, Title, EmployeeName, UserEmail, SupervisorName, Team), EmployeeName, SortOrder.Ascending)
+            TemplatePadding: =0
+            TemplateSize: =50
+            Width: =280
+            X: =20
+            Y: =148
+          Children:
+            - btnAudStaff:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Align: =Align.Left
+                  Color: =RGBA(50, 49, 48, 1)
+                  Fill: =Color.White
+                  Height: =46
+                  OnSelect: |-
+                    =With({em: ThisItem.UserEmail},
+                      ClearCollect(colAudit, Sort(Filter(PLEX_StatusHistory, ChangedBy = em || Holder = em || CreditTo = em), ActionTime, SortOrder.Descending)));
+                    Set(gAudTitle, "History for " & ThisItem.Title)
+                  PaddingLeft: =8
+                  Size: =12
+                  Text: =ThisItem.Title & Char(10) & Coalesce(ThisItem.Team, "no team")
+                  Width: =Parent.TemplateWidth - 10
+                  X: =0
+                  Y: =0
+      - txtAudClaim:
+          Control: Classic/TextInput@2.3.2
+          Properties:
+            Default: =""
+            Height: =40
+            HintText: ="Claim ID"
+            Width: =240
+            X: =320
+            Y: =60
+      - btnAudClaim:
+          Control: Classic/Button@2.2.0
+          Properties:
+            DisplayMode: =If(IsBlank(txtAudClaim.Text), DisplayMode.Disabled, DisplayMode.Edit)
+            Height: =40
+            OnSelect: |-
+              =With({claim: Trim(txtAudClaim.Text)},
+                ClearCollect(colAudit, Sort(Filter(PLEX_StatusHistory, ClaimId = claim), ActionTime, SortOrder.Descending));
+                Set(gAudTitle, "History for claim " & claim))
+            Text: ="Search claim"
+            Width: =150
+            X: =570
+            Y: =60
+      - btnAudArchive:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =40
+            OnSelect: =Launch("https://dvagov.sharepoint.com/sites/PLEX/PLEX_Archive")
+            Text: ="Open archive files"
+            Width: =200
+            X: =Parent.Width - 220
+            Y: =60
+      - lblAudResult:
+          Control: Label@2.5.1
+          Properties:
+            Height: =36
+            Size: =12
+            Text: =gAudTitle & "  (" & CountRows(colAudit) & " actions; older ones are in the archive)"
+            Width: =Parent.Width - 340
+            X: =320
+            Y: =106
+      - galAudit:
+          Control: Gallery@2.15.0
+          Variant: Vertical
+          Properties:
+            Height: =Parent.Height - 230
+            Items: =Sort(colAudit, ActionTime, SortOrder.Descending)
+            TemplatePadding: =0
+            TemplateSize: =62
+            Width: =Parent.Width - 340
+            X: =320
+            Y: =148
+          Children:
+            - btnAudRow:
+                Control: Classic/Button@2.2.0
+                Properties:
+                  Align: =Align.Left
+                  Color: =RGBA(50, 49, 48, 1)
+                  Fill: =Color.White
+                  Height: =58
+                  OnSelect: |-
+                    =With({claim: ThisItem.ClaimId},
+                      ClearCollect(colAudit, Sort(Filter(PLEX_StatusHistory, ClaimId = claim), ActionTime, SortOrder.Descending));
+                      Set(gAudTitle, "History for claim " & claim))
+                  PaddingLeft: =8
+                  Size: =11
+                  Text: |-
+                    =Text(ThisItem.ActionTime, "mm/dd/yyyy hh:mm") & "   " & ThisItem.ClaimId & "   " & ThisItem.Card & "   " & ThisItem.FromStatus & " > " & ThisItem.ToStatus & Char(10) &
+                    "By " & ThisItem.ChangedBy &
+                    If(IsBlank(ThisItem.Holder), "", "   held by " & ThisItem.Holder) &
+                    If(IsBlank(ThisItem.MinutesHeld), "", "   " & ThisItem.MinutesHeld & " min held") &
+                    If(IsBlank(ThisItem.LeaseMinutesLeft), "", "   " & ThisItem.LeaseMinutesLeft & " min lease left") &
+                    If(IsBlank(ThisItem.Reason), "", "   " & ThisItem.Reason)
+                  Width: =Parent.TemplateWidth - 10
+                  X: =0
+                  Y: =0
       - galAuditNav:
           Control: Gallery@2.15.0
           Variant: Horizontal
