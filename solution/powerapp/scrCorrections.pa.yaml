@@ -8,7 +8,7 @@ Screens:
           Set(gEmp, Blank()); Set(gSel, Blank()); Set(gTo, Blank());
           Set(gNow, Now());
           Refresh(PLEX_ClaimAssignments);
-          ClearCollect(colStaff, PLEX_Users);
+          Refresh(PLEX_Users);
           Clear(colEmpClaims))
     Children:
       - lblCorrectionsTitle:
@@ -36,9 +36,7 @@ Screens:
           Properties:
             Height: =Parent.Height - 190
             Items: |-
-              =With({q: Lower(Trim(txtStaffSearch.Text))},
-                Sort(Filter(colStaff,
-                  IsBlank(q) || q in Lower(Title) || q in Lower(EmployeeName) || q in Lower(UserEmail) || q in Lower(Team) || q in Lower(SupervisorName)), Title))
+              =Sort(Search(PLEX_Users, txtStaffSearch.Text, Title, EmployeeName, UserEmail, SupervisorName, Team), EmployeeName, SortOrder.Ascending)
             TemplatePadding: =0
             TemplateSize: =58
             Width: =300
@@ -112,8 +110,7 @@ Screens:
                         "IsBWN", Patch(PLEX_Users, gEmp, {IsBWN: ThisItem.Val = "No"}),
                         "IsAccrued", Patch(PLEX_Users, gEmp, {IsAccrued: ThisItem.Val = "No"}),
                         "SensitiveLevel", Patch(PLEX_Users, gEmp, {SensitiveLevel: {Value: Switch(ThisItem.Val, "0", "6", "6", "7", "0")}}));
-                      Set(gEmp, LookUp(PLEX_Users, ID = gEmp.ID));
-                      ClearCollect(colStaff, PLEX_Users),
+                      Set(gEmp, LookUp(PLEX_Users, ID = gEmp.ID)),
                       Notify("Could not save the change.", NotificationType.Error))
                   Size: =13
                   Text: =ThisItem.Name & Char(10) & ThisItem.Val
@@ -198,9 +195,7 @@ Screens:
           Properties:
             Height: =Parent.Height - 557
             Items: |-
-              =With({q: Lower(Trim(txtAssignSearch.Text))},
-                Sort(Filter(colStaff, !IsBlank(UserEmail), ID <> gEmp.ID,
-                  IsBlank(q) || q in Lower(Title) || q in Lower(EmployeeName) || q in Lower(UserEmail) || q in Lower(Team) || q in Lower(SupervisorName)), Title))
+              =Sort(Filter(Search(PLEX_Users, txtAssignSearch.Text, Title, EmployeeName, UserEmail, SupervisorName, Team), !IsBlank(UserEmail), ID <> gEmp.ID), EmployeeName, SortOrder.Ascending)
             TemplatePadding: =0
             TemplateSize: =36
             Visible: =!IsBlank(gSel)
