@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const SITE = 'https://dvagov.sharepoint.com/sites/PLEX';
 const CONNECTION = 'mr_sharedsharepointonline_4ca9e';
-const VERSION = '1.0.0.17';
+const VERSION = '1.0.0.18';
 const API = '/providers/Microsoft.PowerApps/apis/shared_sharepointonline';
 const AUTH = { value: "@json(decodeBase64(triggerOutputs().headers['X-MS-APIM-Tokens']))['$ConnectionKey']", type: 'Raw' };
 
@@ -126,15 +126,16 @@ function pickNextClaim() {
   const can = `if(${gap}, and(not(equals(${me}?['CanGap'], false)), or(not(${selfOnly}), equals(${me}?['IsSelfAuthorizer'], true))), if(${concur}, equals(${me}?['IsAssistantCoach'], true), and(equals(${phase}, 'auth'), not(equals(${me}?['CanAuth'], false)))))`;
   const mine = (field) => `${field} eq ''', ${email}, '''`;
   const notOwnGap = `(PL_assignmentStatus ne ''PendingAuth'' or PL_GAPerOfRecord eq null or PL_GAPerOfRecord ne ''', ${email}, ''''`;
-  const filter = [
+  // `narrow` limits the query to self-auth awards. The veteran's other claims are not narrowed.
+  const filterFor = (narrow) => [
     `'PL_Excluded ne 1 and UserId eq null and PL_Bucket ne null'`,
-    `if(${selfOnly}, ' and PL_SelfAuth eq 1 and PL_assignmentStatus eq ''PendingAward''', if(${gap}, ' and (PL_assignmentStatus eq ''PendingAward'' or PL_assignmentStatus eq ''AwardCorrection'')', if(${concur}, ' and PL_assignmentStatus eq ''PendingConcur''', ' and (PL_assignmentStatus eq ''PendingAuth'' or PL_assignmentStatus eq ''AwardCorrection'')')))`,
+    `if(${narrow}, ' and PL_SelfAuth eq 1 and PL_assignmentStatus eq ''PendingAward''', if(${gap},  ' and (PL_assignmentStatus eq ''PendingAward'' or PL_assignmentStatus eq ''AwardCorrection'')', if(${concur}, ' and PL_assignmentStatus eq ''PendingConcur''', ' and (PL_assignmentStatus eq ''PendingAuth'' or PL_assignmentStatus eq ''AwardCorrection'')')))`,
     // A coach's reassignment must not come back to the person it was taken from.
     `concat(' and (PL_ReassignedFrom eq null or PL_ReassignedFrom ne ''', ${email}, ''')')`,
     // Nobody concurs on their own work.
     `if(${concur}, concat(' and (PL_GAPerOfRecord eq null or PL_GAPerOfRecord ne ''', ${email}, ''') and (PL_AuthOfRecord eq null or PL_AuthOfRecord ne ''', ${email}, ''')'), concat(' and (PL_Bucket ne 4 or ${mine('PL_GAPerOfRecord')} or ${mine('PL_AuthOfRecord')} or (PL_GAPerOfRecord eq null and PL_AuthOfRecord eq null))'))`,
     // A self-auth request must be one the GAPer can also authorize.
-    `if(and(or(equals(${phase}, 'auth'), ${selfOnly}), not(equals(${me}?['IsAttyFeeAuthorizer'], true))), ' and PL_Bucket ne 5', '')`,
+    `if(and(or(equals(${phase}, 'auth'), ${narrow}), not(equals(${me}?['IsAttyFeeAuthorizer'], true))), ' and PL_Bucket ne 5', '')`,
     `if(equals(${level(`${me}?['SensitiveLevel']`)}, 7), '', if(equals(${level(`${me}?['SensitiveLevel']`)}, 6), ' and PL_Sensitive ne ''7''', ' and (PL_Sensitive eq ''0'' or PL_Sensitive eq null)'))`,
     `if(equals(${me}?['IsALS'], true), '', ' and PL_ALS ne 1')`,
     `if(equals(${me}?['IsBWN'], true), '', ' and PL_BWN ne 1')`,
@@ -187,7 +188,8 @@ function pickNextClaim() {
       Open_held: where("body('Get_held')?['value']", "and(not(equals(item()?['PL_Excluded'], true)), contains(',PendingAward,PendingAuth,AwardCorrection,PendingConcur,', concat(',', coalesce(item()?['PL_assignmentStatus'], 'none'), ',')))"),
       Gap_held: where("body('Open_held')", "equals(item()?['PL_assignmentStatus'], 'PendingAward')"),
       Reason: compose(`@${reason}`),
-      Filter: compose(`@concat(${filter.join(', ')})`),
+      Filter: compose(`@concat(${filterFor(selfOnly).join(', ')})`),
+      Sibling_filter: compose(`@concat(${filterFor('false').join(', ')})`),
       Get_candidate: itemsWhere('PLEX_ClaimAssignments', "outputs('Filter')", order),
       Best: compose("@first(body('Get_candidate')?['value'])"),
       Prefer: compose(`@${prefer}`),
@@ -212,7 +214,7 @@ function pickNextClaim() {
       }),
       // A veteran's other claims the picker qualifies for come with it, even past the caps.
       If_siblings: when(found, {
-        Get_siblings: itemsWhere('PLEX_ClaimAssignments', `concat(outputs('Filter'), ' and VeteranKey eq ''', replace(coalesce(${claim}?['VeteranKey'], '#none'), '''', ''''''), ''' and Id ne ', string(${claim}?['Id']))`, '$top=50'),
+        Get_siblings: itemsWhere('PLEX_ClaimAssignments', `concat(outputs('Sibling_filter'), ' and VeteranKey eq ''', replace(coalesce(${claim}?['VeteranKey'], '#none'), '''', ''''''), ''' and Id ne ', string(${claim}?['Id']))`, '$top=50'),
         Each_sibling: {
           type: 'Foreach',
           foreach: "@body('Get_siblings')?['value']",

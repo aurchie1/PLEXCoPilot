@@ -301,6 +301,23 @@ test('A veteran\'s claims are picked and reassigned as a group', () => {
   assert.equal(pick('a@x.gov').assignmentId, 'A5');
 });
 
+test('A self-auth request also takes the veteran\'s other GAP claims', () => {
+  const vet = (Id, extra) => assignment(Id, { VeteranKey: 'V1', ...extra });
+  const db = {
+    PLEX_Users: [user('s@x.gov', { IsSelfAuthorizer: true })],
+    PLEX_ClaimAssignments: [
+      vet(1, { PL_SelfAuth: true }),
+      vet(2),
+      vet(3, { PL_Bucket: 5 }),
+      vet(4, { PL_assignmentStatus: 'PendingAuth' }),
+      assignment(5, { DaysAssignedToRO: 9 }),
+    ],
+  };
+  const picked = run('PLEX - Pick Next Claim', db, { text: 's@x.gov', text_1: 'N', text_2: 'selfauth' });
+  assert.equal(picked.assignmentId, 'A1');
+  assert.deepEqual(db.PLEX_ClaimAssignments.map((r) => r.UserId), ['s@x.gov', 's@x.gov', 's@x.gov', null, null]);
+});
+
 test('TransitionStatus routes, self-auth keeps, and MarkSensitive clears unqualified people', () => {
   const db = {
     PLEX_Users: [user('g@x.gov', { IsSelfAuthorizer: true })],

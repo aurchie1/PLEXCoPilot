@@ -72,7 +72,7 @@ The flow starts when an item's `ImportStatus` is `Ready`, so the app sets it onl
   - The veteran's other open claims at the same stage (GAP, authorization or concur) move with it. Closed and continued claims do not.
   - The new person must be qualified for every moved claim. Caps are not checked.
   - The stage's "assigned" and "of record" fields are replaced. `PL_ReassignedFrom` stops Pick Next offering the claim back to the previous holder until its status changes.
-- Claims are grouped by `VeteranKey`, the export's `File Number`, filled by the next import. Pick Next also assigns the veteran's other unassigned claims the picker qualifies for, even past the caps. Each claim is still actioned separately and keeps its own lease.
+- Claims are grouped by `VeteranKey`, the export's `File Number`, filled by the next import. Pick Next also assigns the veteran's other unassigned claims the picker qualifies for, even past the caps. With **self-auth**, the first claim must be self-auth, but the veteran's other GAP claims come too, in case one is mislabeled in the source data. Each claim is still actioned separately and keeps its own lease.
 - `File Number` can be a Social Security number. Anyone who can read `PLEX_ClaimAssignments` can see it.
 
 ## Not done yet
